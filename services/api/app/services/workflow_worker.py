@@ -209,7 +209,7 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
                     seconds=int(data.get("delay_seconds",0))
                     if not 0<=seconds<=2592000: raise ValueError("workflow_delay_out_of_range")
                     await connection.execute(
-                        """update public.workflow_steps set status='pending',updated_at=now() where id=$1""",step["id"])
+                        """update public.workflow_steps set status='completed',completed_at=now(),updated_at=now() where id=$1""",step["id"])
                     await connection.execute(
                         """update public.workflow_runs set status='queued',available_at=now()+make_interval(secs=>$2),
                            current_step_key=$3,updated_at=now() where id=$1""",run["id"],seconds,step["step_key"])
