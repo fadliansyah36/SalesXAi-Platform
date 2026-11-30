@@ -2673,7 +2673,7 @@ export function SalesPortalApp() {
                       onClick={async () => {
                         if (!workflowApi) return;
                         try {
-                          await Promise.all(notifications.filter((item) => !item.read).map((item) => workflowApi.markNotificationRead(item.id)));
+                          await workflowApi.markAllNotificationsRead();
                           setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
                           setNotificationError(null);
                         } catch (cause) {
