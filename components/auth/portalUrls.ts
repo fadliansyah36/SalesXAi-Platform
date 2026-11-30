@@ -38,7 +38,7 @@ export function getSalesXPortalUrlForPath(path:string):string{
 
 export function getSalesXPortalKeyForPath(path:string):PortalKey|null{
  const normalized=path.replace(/\/$/,"")||"/";
- if(normalized==="/portal"||normalized.startsWith("/sales"))return "sales";
+ if(normalized==="/portal"||normalized.startsWith("/portal/")||normalized==="/sales"||normalized.startsWith("/sales/"))return "sales";
  if(normalized==="/customer"||normalized.startsWith("/customer/"))return "customer";
  if(normalized==="/company"||normalized.startsWith("/company/"))return "company";
  if(normalized==="/distributor"||normalized.startsWith("/distributor/"))return "distributor";
