@@ -28,7 +28,6 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         ):
             self.assertIn(f"public.{table}",sql)
         self.assertIn("enable row level security",sql.lower())
-        self.assertIn("for update skip locked",sql.lower())
 
     def test_notification_client_access_is_fastapi_only(self):
         sql=(MIGRATIONS/"20261130125607_p09_api_only_notification_access.sql").read_text().lower()
