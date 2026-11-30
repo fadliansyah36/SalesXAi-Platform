@@ -514,3 +514,8 @@ export interface WorkflowDefinitionSummary { id:UUID;workflow_key:string;version
 export interface WorkflowRunSummary { id:UUID;definition_id:UUID;workflow_key?:string;name?:string;status:string;current_step_key:string|null;attempt_count:number;created_at:ISODateTime;updated_at:ISODateTime;completed_at:ISODateTime|null;last_error_code:string|null; }
 export interface WorkflowRunCreate { idempotency_key:string;input?:Record<string,unknown>; }
 export interface ApprovalRecord { id:UUID;resource_type:string;resource_id:UUID;workflow_run_id:UUID|null;requested_by:UUID;assigned_to:UUID|null;status:"pending"|"approved"|"rejected"|"cancelled"|"expired";request_payload:Record<string,unknown>;decision_payload:Record<string,unknown>|null;decided_by:UUID|null;decided_at:ISODateTime|null;expires_at:ISODateTime|null;created_at:ISODateTime; }
+
+export interface WorkflowDefinitionCreate { workflow_key:string;name:string;description?:string|null;trigger_type:"manual"|"event"|"schedule";trigger_config?:Record<string,unknown>;definition:{steps:Array<Record<string,unknown>>;[key:string]:unknown}; }
+export interface WorkflowStatusUpdate { status:"active"|"paused"|"archived"; }
+export interface ScheduledJobCreate { job_key:string;job_type:"workflow.trigger"|"notification.create";schedule_kind:"once"|"interval"|"daily"|"weekly"|"monthly";timezone:string;local_time?:string|null;interval_seconds?:number|null;day_of_week?:number|null;day_of_month?:number|null;next_run_at:ISODateTime;parameters:Record<string,unknown>;max_attempts?:number; }
+export interface ScheduledJobSummary { id:UUID;job_key:string;job_type:string;schedule_kind:string;timezone:string;next_run_at:ISODateTime;enabled:boolean;parameters:Record<string,unknown>;created_at:ISODateTime; }
