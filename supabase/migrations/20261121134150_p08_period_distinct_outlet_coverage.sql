@@ -172,7 +172,7 @@ begin
   affected := affected + changed;
   return affected;
 end;
-$function$
+$function$;
 
 revoke all on function public.analytics_refresh_period_rollups(uuid,date,date) from public,anon,authenticated;
 grant execute on function public.analytics_refresh_period_rollups(uuid,date,date) to service_role;
