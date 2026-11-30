@@ -54,8 +54,7 @@ export function useTenantNotifications(){
 
   const markAllRead=useCallback(async()=>{
     if(!api)return;
-    const unread=notifications.filter(item=>!item.read);
-    await Promise.all(unread.map(item=>api.markNotificationRead(item.id)));
+    await api.markAllNotificationsRead();
     setNotifications(current=>current.map(item=>({...item,read:true})));
     setError(null);
   },[api,notifications]);
