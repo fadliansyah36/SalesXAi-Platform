@@ -14,6 +14,8 @@ export interface ApiActionContract {
 
 /** Mirrors the FastAPI registry. This is a UI hint; the server remains authoritative. */
 export const API_ACTION_MATRIX: readonly ApiActionContract[] = [
+  {id:"identity.portal.handoff.create",method:"POST",path:"/api/v1/auth/portal-handoffs",feature:"identity",action:"portal_handoff_create",resource:"auth_portal_handoff",rolePolicy:"trusted_bff_and_verified_identity",permission:null,scope:"self",serverEnforcement:"verified_session_and_bff_shared_secret"},
+  {id:"identity.portal.handoff.exchange",method:"POST",path:"/api/v1/auth/portal-handoffs/exchange",feature:"identity",action:"portal_handoff_exchange",resource:"auth_portal_handoff",rolePolicy:"trusted_bff_only",permission:null,scope:"bff",serverEnforcement:"shared_secret_and_single_use_ticket"},
   {id:"identity.context.read",method:"GET",path:"/api/v1/auth/me",feature:"identity",action:"read_context",resource:"profile",rolePolicy:"verified_identity_and_session_owner",permission:null,scope:"self",serverEnforcement:"verified_session"},
   {id:"identity.session.register",method:"POST",path:"/api/v1/auth/sessions/current",feature:"identity",action:"register_session",resource:"auth_session",rolePolicy:"verified_identity_and_session_registry",permission:null,scope:"self",serverEnforcement:"verified_session_and_session_registry"},
   {id:"identity.session.list",method:"GET",path:"/api/v1/auth/sessions",feature:"identity",action:"list_sessions",resource:"auth_session",rolePolicy:"permission:profile:read:self",permission:"profile:read:self",scope:"self",serverEnforcement:"self_permission_and_owner_filter"},
