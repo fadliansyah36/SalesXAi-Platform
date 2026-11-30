@@ -1,22 +1,23 @@
-# Supabase Migration Ledger — Phase 06/07
+# Supabase Migration Ledger — Phase 08/09
 
 **Project:** `eyofuiyxalbehbqoaeny`  
 **Canonical repository:** `fadliansyah36/SalesXAi-Platform`  
 **Branch:** `main`  
-**Snapshot:** 2026-11-21  
+**Snapshot:** 2026-11-30  
 **Live project state:** `ACTIVE_HEALTHY`, PostgreSQL 17.12.0.000, region `ap-northeast-1`.
 
 ## Live ledger reconciliation
 
-- Total applied migrations: **116**
-- Latest applied version: **20261121143716**
+- Total applied migrations: **124**
+- Latest applied version: **20261130130001**
 - Phase 06 applied migrations: **19**
 - Phase 07 applied migrations: **7**
-- Phase 08 applied migrations: **23**
-- Public base tables: **89**
-- Public tables with RLS enabled: **89**
+- Phase 08 applied migrations: **28**
+- Phase 09 applied migrations: **3**
+- Public base tables: **100**
+- Public tables with RLS enabled: **100**
 - Security Advisor: **0 lints**
-- Performance Advisor: **0 unindexed-FK lints**; 274 unused-index findings are informational because this project currently has no Auth users or organizations.
+- Performance Advisor: **261 informational unused-index findings**; no index was dropped without representative workload evidence because this project currently has no Auth users or organizations.
 - Owner-pending SQL is intentionally outside `supabase/migrations/` and is **not** part of the applied migration ledger.
 
 ## Phase 06 — applied versions (19)
@@ -143,3 +144,16 @@ The connected Supabase project was re-queried after the final applied migration.
 - Supabase Security Advisor: **0 lints**.
 - Supabase Health Advisor: **0 lints**.
 - Supabase Performance Advisor: **261 informational unused-index notices**. These are not treated as permission to drop indexes while the project has no tenant workload; review after representative production usage.
+
+
+## Phase 09 — applied versions (3)
+
+| Version | Migration |
+|---|---|
+| 20261130125537 | p09_workflow_scheduling_notification_foundation |
+| 20261130125607 | p09_api_only_notification_access |
+| 20261130130001 | p09_private_notification_realtime |
+
+The three migrations create the versioned event outbox/inbox, workflow definitions/runs/steps, durable scheduled jobs/executions, approval records, notification preferences/inbox/delivery receipts and the corresponding dispatch indexes. RLS is enabled on all eleven new public tables. Authenticated clients have no direct DML grant for workflow or notification business data; FastAPI and the trusted worker use the service role. Notification inbox visibility is recipient- and active-membership-scoped. Private Broadcast topic policy binds the notification topic to both the authenticated user ID and active tenant membership.
+
+Live Supabase catalog reconciliation on 2026-11-30 confirms all eleven Phase 09 tables exist and RLS is enabled on **100/100 public base tables**. Phase 09 implementation remains in progress; schema application is not evidence that workflow run execution, scheduled dispatch, or external email/push delivery has completed.
