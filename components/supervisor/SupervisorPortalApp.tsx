@@ -61,9 +61,7 @@ import { PortalSignupAction } from '@/components/auth/PortalSignupAction';
 import { SupabaseOtpLoginModal } from '@/components/auth/SupabaseOtpLoginModal';
 import {
   formatRupiah,
-  INITIAL_NOTIFICATIONS,
   INITIAL_OUTLETS,
-  type NotificationItem,
   type Outlet,
 } from '@/lib/salesx-data';
 import {
@@ -119,6 +117,7 @@ const LEGACY_SMARTTEAM_UI_ENABLED = false;
 
 export function SupervisorPortalApp() {
   const auth = useSalesXAuth();
+  const { notifications, markAllRead } = useTenantNotifications();
   usePortalRouteGuard("supervisor");
   const { theme, toggleTheme } = useTheme();
 
@@ -151,9 +150,6 @@ export function SupervisorPortalApp() {
   );
   const [alerts, setAlerts] = useState<SupervisorAlertItem[]>(
     INITIAL_SUPERVISOR_ALERTS
-  );
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS
   );
 
   // Screen filters
@@ -1572,7 +1568,7 @@ export function SupervisorPortalApp() {
         onClose={() => setNotificationsOpen(false)}
         notifications={notifications}
         onMarkAllRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          void markAllRead()
         }
       />
       <PluginActivationModal
