@@ -1,11 +1,11 @@
 -- Phase 08: exact selected-period metric semantics shared by dashboards and CSV exports.
--- Daily snapshots are the canonical inputs. Week/month views aggregate only days
--- inside the requested range; distinct outlet coverage is recomputed over the
--- selected range and inventory remains a latest-value metric.
+-- Daily snapshots are canonical inputs. Week/month views aggregate only days
+-- inside the requested range; outlet coverage is distinct across that range.
 begin;
 
 create or replace function public.analytics_period_metrics(
   p_organization_id uuid,
+  p_user_id uuid,
   p_period_start date,
   p_period_end date,
   p_period_grain text,
@@ -31,11 +31,9 @@ as $function$
 declare
   v_timezone text;
 begin
-  if p_organization_id is null
-     or p_period_start is null
-     or p_period_end is null
-     or p_period_end < p_period_start
-     or p_period_end-p_period_start > 366
+  if p_organization_id is null or p_user_id is null
+     or p_period_start is null or p_period_end is null
+     or p_period_end < p_period_start or p_period_end-p_period_start > 366
      or p_period_grain not in ('day','week','month')
      or (p_scope_type is null and p_scope_id is not null)
      or (p_scope_type is not null and p_scope_type not in ('tenant','branch','team','territory','user'))
@@ -50,6 +48,29 @@ begin
     raise exception 'analytics_organization_not_found' using errcode='23503';
   end if;
 
+  if p_scope_type is not null and not exists (
+    select 1
+    from public.organization_memberships m
+    join public.user_role_assignments ura on ura.membership_id=m.id
+    join public.roles r on r.id=ura.role_id
+    join public.role_permissions rp on rp.role_id=ura.role_id
+    where m.organization_id=p_organization_id and m.user_id=p_user_id and m.status='active'
+      and ura.revoked_at is null and ura.starts_at<=now()
+      and (ura.expires_at is null or ura.expires_at>now())
+      and rp.permission_key='analytics:dashboard:read'
+      and (
+        (p_scope_type='tenant' and ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+        or (p_scope_type='branch' and ura.scope_type='branch' and ura.scope_id=p_scope_id and r.key='supervisor')
+        or (p_scope_type='team' and ura.scope_type='team' and ura.scope_id=p_scope_id)
+        or (p_scope_type='territory' and ura.scope_type='territory' and ura.scope_id=p_scope_id)
+        or (p_scope_type='user' and p_scope_id=p_user_id)
+        or (p_scope_type='user' and ura.scope_type='user' and ura.scope_id=p_scope_id)
+        or (ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+      )
+  ) then
+    raise exception 'analytics_scope_denied' using errcode='42501';
+  end if;
+
   return query
   with daily as (
     select s.metric_key,s.period_start,s.scope_type,s.scope_id,s.metric_value,
@@ -60,12 +81,28 @@ begin
       and s.period_grain='day'
       and s.period_start between p_period_start and p_period_end
       and s.metric_key<>'outlets.covered'
-      and (
-        p_scope_type is null
-        or (s.scope_type=p_scope_type and (
-          (p_scope_type='tenant' and s.scope_id is null)
-          or (p_scope_type<>'tenant' and s.scope_id=p_scope_id)
-        ))
+      and (p_scope_type is null or
+        (s.scope_type=p_scope_type and
+          ((p_scope_type='tenant' and s.scope_id is null) or (p_scope_type<>'tenant' and s.scope_id=p_scope_id))))
+      and exists (
+        select 1
+        from public.organization_memberships m
+        join public.user_role_assignments ura on ura.membership_id=m.id
+        join public.roles r on r.id=ura.role_id
+        join public.role_permissions rp on rp.role_id=ura.role_id
+        where m.organization_id=s.organization_id and m.user_id=p_user_id and m.status='active'
+          and ura.revoked_at is null and ura.starts_at<=now()
+          and (ura.expires_at is null or ura.expires_at>now())
+          and rp.permission_key='analytics:dashboard:read'
+          and (
+            (s.scope_type='tenant' and ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+            or (s.scope_type='branch' and r.key='supervisor' and ura.scope_type='branch' and ura.scope_id=s.scope_id)
+            or (s.scope_type='team' and ura.scope_type='team' and ura.scope_id=s.scope_id)
+            or (s.scope_type='territory' and ura.scope_type='territory' and ura.scope_id=s.scope_id)
+            or (s.scope_type='user' and s.scope_id=p_user_id)
+            or (s.scope_type='user' and ura.scope_type='user' and ura.scope_id=s.scope_id)
+            or (ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+          )
       )
   ), bucketed as (
     select d.*,
@@ -110,8 +147,7 @@ begin
     left join public.organization_memberships m
       on m.id=sp.membership_id and m.organization_id=sp.organization_id
     where v.organization_id=p_organization_id
-      and v.check_in_at is not null
-      and v.check_out_at is not null
+      and v.check_in_at is not null and v.check_out_at is not null
       and v.check_in_at >= (p_period_start::timestamp at time zone v_timezone)
       and v.check_in_at < ((p_period_end+1)::timestamp at time zone v_timezone)
       and (
@@ -125,9 +161,9 @@ begin
 end;
 $function$;
 
-revoke all on function public.analytics_period_metrics(uuid,date,date,text,text,uuid)
+revoke all on function public.analytics_period_metrics(uuid,uuid,date,date,text,text,uuid)
   from public,anon,authenticated;
-grant execute on function public.analytics_period_metrics(uuid,date,date,text,text,uuid)
+grant execute on function public.analytics_period_metrics(uuid,uuid,date,date,text,text,uuid)
   to service_role;
 
 commit;
