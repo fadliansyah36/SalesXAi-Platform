@@ -10,6 +10,7 @@ const shiftDate=(value:string,days:number)=>{const [year,month,day]=value.split(
 const initialEnd=dateValue(new Date());
 const initialStart=(()=>{const value=new Date();value.setDate(value.getDate()-29);return dateValue(value);})();
 const numberValue=(value:number)=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(value);
+const NON_ADDITIVE_METRICS=new Set(["inventory.available","outlets.covered"]);
 
 export function AnalyticsWorkspace({compact=false}:{compact?:boolean}){
  const auth=useSalesXAuth();
@@ -74,9 +75,13 @@ export function AnalyticsWorkspace({compact=false}:{compact?:boolean}){
   return values.filter(item=>item.scope_type===scopeType&&(!scopeId||item.scope_id===scopeId));
  },[dashboard,scopeType,scopeId]);
  const latestMetrics=useMemo(()=>{
-  const latest=new Map<string,number>();
-  for(const item of visibleMetrics)latest.set(item.metric_key,(latest.get(item.metric_key)??0)+Number(item.metric_value));
-  return [...latest.entries()].map(([key,value])=>({key,value}));
+  const grouped=new Map<string,typeof visibleMetrics>();
+  for(const item of visibleMetrics){const rows=grouped.get(item.metric_key)??[];rows.push(item);grouped.set(item.metric_key,rows);}
+  return [...grouped.entries()].map(([key,rows])=>{
+   const ordered=[...rows].sort((a,b)=>a.period_end.localeCompare(b.period_end));
+   const value=NON_ADDITIVE_METRICS.has(key)?Number(ordered.at(-1)?.metric_value??0):ordered.reduce((sum,item)=>sum+Number(item.metric_value),0);
+   return {key,value};
+  });
  },[visibleMetrics]);
  const chartGroups=useMemo(()=>["orders.count","orders.gross_value","visits.completed","visits.productive"].map(key=>{
   const byPeriod=new Map<string,number>();

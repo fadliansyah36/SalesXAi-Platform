@@ -406,7 +406,7 @@ const ADDITIONAL_ADVANTAGE_FEATURES: Array<{
     meta: '8 Portal Peran · Satu Sumber Data',
     icon: Globe,
     summary:
-      'Menghubungkan Customer/Outlet, Sales, Supervisor, Distributor, Principal, Company Admin, hingga Platform Super Admin dengan batasan hak akses yang tegas.',
+      'Menghubungkan Customer/Outlet, Sales, Supervisor, Distributor, Principal, dan Company Admin dengan batasan hak akses yang tegas.',
     bullets: [
       'Isolasi data antar perusahaan (tenant), cabang, dan wilayah operasional.',
       'Visibilitas stok & pemenuhan order real-time antara Distributor dan Principal.',

@@ -13,6 +13,7 @@ type AuthProps={
 };
 
 const formatValue=(value:number)=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(value);
+const NON_ADDITIVE_METRICS=new Set(["inventory.available","outlets.covered"]);
 const today=(timezone?:string)=>new Intl.DateTimeFormat("en-CA",{timeZone:timezone||Intl.DateTimeFormat().resolvedOptions().timeZone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const shiftDate=(value:string,days:number)=>{const [year,month,day]=value.split("-").map(Number);return new Date(Date.UTC(year,month-1,day+days,12)).toISOString().slice(0,10);};
 
@@ -64,9 +65,13 @@ export function AnalyticsHome({auth}:{auth:AuthProps}){
   return (data?.metrics??[]).filter(item=>item.scope_type===scopeType&&(scopeType==="tenant"||!scopeId||item.scope_id===scopeId));
  },[data,scopeType,scopeId]);
  const metrics=useMemo(()=>{
-  const map=new Map<string,number>();
-  for(const item of visibleMetrics)map.set(item.metric_key,(map.get(item.metric_key)??0)+Number(item.metric_value));
-  return [...map.entries()].map(([key,value])=>({key,value}));
+  const grouped=new Map<string,typeof visibleMetrics>();
+  for(const item of visibleMetrics){const rows=grouped.get(item.metric_key)??[];rows.push(item);grouped.set(item.metric_key,rows);}
+  return [...grouped.entries()].map(([key,rows])=>{
+   const ordered=[...rows].sort((a,b)=>a.period_end.localeCompare(b.period_end));
+   const value=NON_ADDITIVE_METRICS.has(key)?Number(ordered.at(-1)?.metric_value??0):ordered.reduce((sum,item)=>sum+Number(item.metric_value),0);
+   return {key,value};
+  });
  },[visibleMetrics]);
  const chart=useMemo(()=>{
   return ["orders.count","visits.completed"].map(key=>{
@@ -74,7 +79,7 @@ export function AnalyticsHome({auth}:{auth:AuthProps}){
    const max=Math.max(1,...points.map(item=>Number(item.metric_value)));
    return {key,points:points.slice(-10),max};
   }).filter(group=>group.points.length>0);
- },[data]);
+ },[visibleMetrics]);
 
  const requestExport=async()=>{
   if(!api||!scopeType||!auth.canPerformApiAction("analytics.reports.create"))return;

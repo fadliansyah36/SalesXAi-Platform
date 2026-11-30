@@ -18,7 +18,7 @@ export function usePortalRouteGuard(portal:PortalKey){
   const targetMembership=memberships.map(membership=>({
     membership,
     destination:getPreferredPortalPath([...(auth.context?.platform_permissions??[]),...membership.permissions]),
-  })).filter((candidate):candidate is {membership:typeof memberships[number];destination:string}=>Boolean(candidate.destination))
+  })).filter((candidate):candidate is {membership:typeof memberships[number];destination:string}=>Boolean(candidate.destination)&&candidate.destination!=="/super-admin"&&!candidate.destination.startsWith("/admin"))
     .sort((a,b)=>(priority[a.destination]??99)-(priority[b.destination]??99))[0]??null;
   const destination=targetMembership?.destination??null;
   const target=destination?getSalesXPortalKeyForPath(destination):null;
