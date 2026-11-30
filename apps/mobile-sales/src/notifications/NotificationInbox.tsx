@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
-import {Pressable} from "react-native";
+import {AppState,Pressable} from "react-native";
 import {createWorkflowApi} from "@salesx-ai/api-client";
 import {NativeInline,NativeStack,NativeSurface,NativeText,useNativeTheme} from "@salesx-ai/design-system/native";
 
@@ -19,7 +19,13 @@ export function NotificationInbox({auth}:{auth:AuthProps}){
   catch(cause){setError(cause instanceof Error?cause.message:"Notifikasi tidak dapat dimuat.");}
   finally{setBusy(false);}
  },[api]);
- useEffect(()=>{if(auth.status==="authenticated"&&auth.canPerformApiAction("notification.inbox.read"))void refresh();else setItems([]);},[auth.status,auth.activeOrganizationId,auth.contextEpoch,refresh]);
+ useEffect(()=>{
+  if(auth.status!=="authenticated"||!auth.canPerformApiAction("notification.inbox.read")){setItems([]);return;}
+  void refresh();
+  const subscription=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
+  const timer=setInterval(()=>{if(AppState.currentState==="active")void refresh();},30_000);
+  return()=>{subscription.remove();clearInterval(timer);};
+ },[auth.status,auth.activeOrganizationId,auth.contextEpoch,refresh]);
  const markRead=async(id:string)=>{
   if(!api)return;
   try{await api.markNotificationRead(id);setItems(current=>current.map(item=>item.id===id?{...item,read_at:new Date().toISOString()}:item));}
