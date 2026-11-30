@@ -2,7 +2,6 @@
 
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {createAnalyticsApi} from "@salesx-ai/api-client";
-import type {AnalyticsDashboardResponse,AnalyticsReportExportResponse,AnalyticsReportRun} from "@salesx-ai/api-contracts";
 import {useSalesXAuth} from "@/components/providers/AppProviders";
 
 const dateValue=(value:Date,timezone?:string)=>new Intl.DateTimeFormat("en-CA",{timeZone:timezone||Intl.DateTimeFormat().resolvedOptions().timeZone,year:"numeric",month:"2-digit",day:"2-digit"}).format(value);
@@ -11,6 +10,10 @@ const initialEnd=dateValue(new Date());
 const initialStart=(()=>{const value=new Date();value.setDate(value.getDate()-29);return dateValue(value);})();
 const numberValue=(value:number)=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(value);
 const NON_ADDITIVE_METRICS=new Set(["inventory.available","outlets.covered"]);
+type AnalyticsApi=ReturnType<typeof createAnalyticsApi>;
+type AnalyticsDashboardResponse=Awaited<ReturnType<AnalyticsApi["dashboard"]>>;
+type AnalyticsReportExportResponse=Awaited<ReturnType<AnalyticsApi["createReport"]>>;
+type AnalyticsReportRun=Awaited<ReturnType<AnalyticsApi["reports"]>>[number];
 
 export function AnalyticsWorkspace({compact=false}:{compact?:boolean}){
  const auth=useSalesXAuth();
