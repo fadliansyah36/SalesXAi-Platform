@@ -189,7 +189,7 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
              select id from public.workflow_runs where status in ('queued','retrying') and available_at<=now()
              order by available_at,created_at for update skip locked limit 10
            )
-           update public.workflow_runs r set status='running',attempt_count=attempt_count+1,
+           update public.workflow_runs r set status='running',
              started_at=coalesce(started_at,now()),updated_at=now()
            from picked where r.id=picked.id returning r.*""")
     for run in runs:
