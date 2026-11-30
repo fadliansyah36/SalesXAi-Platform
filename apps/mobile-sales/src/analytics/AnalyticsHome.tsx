@@ -75,6 +75,7 @@ export function AnalyticsHome({auth}:{auth:AuthProps}){
    return {key,value};
   });
  },[visibleMetrics]);
+ const scopes=data?.scopes??[];
  const chart=useMemo(()=>{
   return ["orders.count","visits.completed"].map(key=>{
    const points=visibleMetrics.filter(item=>item.metric_key===key).sort((a,b)=>a.period_start.localeCompare(b.period_start));
@@ -117,10 +118,10 @@ export function AnalyticsHome({auth}:{auth:AuthProps}){
      <NativeText color={days===value?"#FFFFFF":colors.textSecondary} weight="semibold">{value} Hari</NativeText>
     </Pressable>)}
    </NativeInline>
-   {data?.scopes?.length>0&&<NativeStack gap="2">
+   {scopes.length>0&&<NativeStack gap="2">
     <NativeText variant="caption" color={colors.textSecondary}>Cakupan KPI</NativeText>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-     {data.scopes.map((scope,index)=>{
+     {scopes.map((scope,index)=>{
       const selected=scope.scope_type===scopeType&&scope.scope_id===scopeId;
       const label=scope.scope_type==="tenant"?"Organisasi":scope.scope_type==="branch"?"Cabang":scope.scope_type==="team"?"Tim":scope.scope_type==="territory"?"Teritori":"Salesperson";
       return <Pressable key={scope.scope_type+":"+(scope.scope_id??"tenant")+":"+index} onPress={()=>{setScopeType(scope.scope_type);setScopeId(scope.scope_id);}} accessibilityRole="button" accessibilityState={{selected}} style={{paddingHorizontal:10,paddingVertical:7,borderRadius:10,borderWidth:1,borderColor:selected?colors.primary:colors.border,backgroundColor:selected?colors.primary:"transparent"}}>
