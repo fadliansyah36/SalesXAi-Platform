@@ -75,11 +75,11 @@ The latest applied migration filename `20261121110006_p07_location_tracking_sess
 The connected Supabase project was re-queried after the final applied migration. Counts Historical Phase 06/07-only snapshot (superseded): 93 migrations before Phase 08. See the latest live ledger reconciliation below for current totals. The owner-pending Realtime policy files remain intentionally outside the applied ledger.
 
 
-## Phase 08 live ledger reconciliation — 2026-11-21 (latest)
+## Phase 08 live ledger reconciliation — 2026-11-30 (latest)
 
-- Live project: **115 applied migrations**, latest **20261121143716**, PostgreSQL 17.12, `ACTIVE_HEALTHY`.
-- Phase 08 migrations: **23 applied**, all versioned files are present under `supabase/migrations/` with filenames matching the live migration versions.
-- Public base tables: **89/89 have RLS enabled**. Security Advisor: **0 lints**. Performance Advisor: **0 unindexed-FK lints**; 274 unused-index notices are informational and expected while there are no organizations/users.
+- Live project: **119 applied migrations**, latest **20261130121650**, PostgreSQL 17.12, `ACTIVE_HEALTHY`.
+- Phase 08 migrations: **26 applied**, all versioned files are present under `supabase/migrations/` with filenames matching the live migration versions.
+- Public base tables: **89/89 have RLS enabled**. Security Advisor: **0 lints**. Performance Advisor: **0 unindexed-FK lints**; 273 unused-index notices are informational and expected while there are no organizations/users.
 - Analytics private Storage bucket `analytics-private` is confirmed `public=false`, 50 MiB maximum, CSV MIME types only.
 - Live data state: **0 organizations, 0 Auth users, 0 scheduled jobs, 0 job executions, 0 report runs, 0 report exports**. No fixture or mock business data was inserted.
 - Portal handoff table is RLS-enabled with explicit deny policies for `anon` and `authenticated`; only service role can operate it. Actor and organization are non-null and actor is FK-bound to `auth.users`.
@@ -109,7 +109,19 @@ The connected Supabase project was re-queried after the final applied migration.
 | 20261121142813 | p08_portal_handoff_required_identity_constraints |
 | 20261121143047 | p08_analytics_portal_fk_indexes |
 | 20261121143716 | p08_event_date_sales_profile_attribution |
+| 20261121143819 | p08_scheduler_attempt_bounds_validate |
+| 20261121144306 | p08_organization_timezone_kpi_boundaries |
+| 20261130121650 | p08_exact_period_metric_semantics |
 
 - KPI refresh functions, RLS policies, indexes, private Storage, export lifecycle, audit trail, scheduler retry/lease controls and portal handoff constraints are applied to project `eyofuiyxalbehbqoaeny`.
 - Phase 08 remains **IN_PROGRESS** until runtime data is provisioned by normal product onboarding and the full KPI/export/download/scheduler flow can be verified without synthetic persistent data; Web/Expo and routing CI checks are tracked separately.
 - No Railway production deployment is claimed by this migration ledger.
+
+
+## Phase 08 continuation — 2026-11-30
+
+- Applied migration `20261130121650_p08_exact_period_metric_semantics.sql` on Supabase project `eyofuiyxalbehbqoaeny`; live migration history confirms version `20261130121650`.
+- The migration adds `public.analytics_period_metrics(organization_id,user_id,period_start,period_end,period_grain,scope_type,scope_id)`, a single selected-period KPI query path shared by dashboard reads and both CSV export implementations. It sums additive daily metrics only inside the selected date window, keeps `latest` metrics non-additive, and recomputes `outlets.covered` as a distinct outlet count over the selected period using the organization's timezone.
+- Function execute privileges: `anon=false`, `authenticated=false`, `service_role=true`. The function also checks active membership, permission and the caller's assigned tenant/branch/team/territory/user scope before returning snapshots.
+- SQL validation: called the function within a transaction against a temporary Asia/Jakarta organization with no business rows; returned 0 rows and the transaction was rolled back. This validates function installation and empty-period behavior only, not populated-data KPI correctness or live role combinations.
+- Live business data remains empty: 0 organizations and 0 Auth users. No persistent fixture data was created. Therefore tenant-specific report creation, private Storage upload, signed-download access, retry behavior under actual failures, and scheduler execution against an active tenant remain unverified.
