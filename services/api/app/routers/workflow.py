@@ -86,6 +86,15 @@ async def notifications_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100
     return await service.list_notifications(connection,organization_id,principal.user_id,limit,unread_only)
 
 
+@router.post("/{organization_id}/notifications/read-all")
+async def notifications_mark_all_read(organization_id:UUID,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("notification.inbox.mark_all_read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise APIError(403,"organization_context_mismatch","The requested organization does not match the active tenant context.")
+    return await service.mark_all_notifications_read(connection,organization_id,principal.user_id)
+
+
 @router.patch("/{organization_id}/notifications/{notification_id}/read")
 async def notifications_mark_read(organization_id:UUID,notification_id:UUID,
     principal:Principal=Depends(get_current_principal),
