@@ -153,6 +153,11 @@ async def decide_approval(connection: asyncpg.Connection, organization_id: UUID,
             raise APIError(404,"approval_not_actionable","Approval is unavailable, expired, self-requested or assigned to another approver.")
         if row["workflow_run_id"] is not None:
             await connection.execute(
+                """update public.workflow_steps set status=case when $2='approved' then 'completed' else 'failed' end,
+                     completed_at=now(),updated_at=now()
+                   where run_id=$1 and step_type='approval' and status='waiting_approval'""",
+                row["workflow_run_id"],decision)
+            await connection.execute(
                 """update public.workflow_runs set status=case when $2='approved' then 'queued' else 'failed' end,
                      available_at=now(),updated_at=now(),last_error_code=case when $2='rejected' then 'approval_rejected' else null end
                    where id=$1 and organization_id=$3 and status='waiting_approval'""",
