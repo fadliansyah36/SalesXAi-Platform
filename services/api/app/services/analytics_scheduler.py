@@ -144,8 +144,8 @@ async def _run_schedule(connection:asyncpg.Connection,job:asyncpg.Record)->None:
                error_code='analytics_job_failed',error_message=$2 where id=$1""",execution,str(exc)[:1000]
         )
         await connection.execute(
-            "update public.analytics_scheduled_jobs set last_status='failed',last_error=$2,
-               retry_at=case when attempt_count<max_attempts then now()+make_interval(secs=>least((power(2,attempt_count))::int,3600)) else null end,lease_owner=null,lease_expires_at=null where id=$1",
+            """update public.analytics_scheduled_jobs set last_status='failed',last_error=$2,
+               retry_at=case when attempt_count<max_attempts then now()+make_interval(secs=>least((power(2,attempt_count))::int,3600)) else null end,lease_owner=null,lease_expires_at=null where id=$1""",
             job["id"],str(exc)[:1000],
         )
         raise

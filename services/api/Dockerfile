@@ -11,7 +11,9 @@ COPY app ./app
 COPY certs/supabase-prod-ca-2021.crt /etc/ssl/certs/supabase-prod-ca-2021.crt
 
 RUN python -m pip install --no-cache-dir --upgrade pip \
-    && python -m pip install --no-cache-dir .
+    && python -m pip install --no-cache-dir . \
+    && python -m compileall -q app \
+    && python -c "from app.main import app; assert app.title == 'SalesX-Ai API'"
 
 EXPOSE 8080
 
