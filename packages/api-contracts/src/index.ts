@@ -505,3 +505,12 @@ export interface AnalyticsScheduledJob {
   schedule_kind:"interval"|"daily"|"weekly"|"monthly"; timezone:string; next_run_at:ISODateTime;
   enabled:boolean; last_run_at:ISODateTime|null; last_status:"completed"|"failed"|"skipped"|null;
 }
+
+
+export interface NotificationRecord { id:UUID;category:string;title:string;body:string;action_url:string|null;metadata:Record<string,unknown>;read_at:ISODateTime|null;created_at:ISODateTime; }
+export interface NotificationPreference { event_category:string;in_app_enabled:boolean;email_enabled:boolean;push_enabled:boolean;quiet_hours:Record<string,unknown>;updated_at:ISODateTime; }
+export interface NotificationPreferenceWrite { event_category:string;in_app_enabled?:boolean;email_enabled?:boolean;push_enabled?:boolean;quiet_hours?:Record<string,unknown>; }
+export interface WorkflowDefinitionSummary { id:UUID;workflow_key:string;version:number;name:string;description:string|null;trigger_type:"manual"|"event"|"schedule";trigger_config:Record<string,unknown>;status:"draft"|"active"|"paused"|"archived";created_at:ISODateTime;updated_at:ISODateTime; }
+export interface WorkflowRunSummary { id:UUID;definition_id:UUID;workflow_key?:string;name?:string;status:string;current_step_key:string|null;attempt_count:number;created_at:ISODateTime;updated_at:ISODateTime;completed_at:ISODateTime|null;last_error_code:string|null; }
+export interface WorkflowRunCreate { idempotency_key:string;input?:Record<string,unknown>; }
+export interface ApprovalRecord { id:UUID;resource_type:string;resource_id:UUID;workflow_run_id:UUID|null;requested_by:UUID;assigned_to:UUID|null;status:"pending"|"approved"|"rejected"|"cancelled"|"expired";request_payload:Record<string,unknown>;decision_payload:Record<string,unknown>|null;decided_by:UUID|null;decided_at:ISODateTime|null;expires_at:ISODateTime|null;created_at:ISODateTime; }
