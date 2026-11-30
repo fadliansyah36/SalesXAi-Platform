@@ -15,6 +15,8 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261130125537_p09_workflow_scheduling_notification_foundation.sql",
             "20261130125607_p09_api_only_notification_access.sql",
             "20261130130001_p09_private_notification_realtime.sql",
+            "20261130130659_p09_domain_event_outbox_producers.sql",
+            "20261130130823_p09_domain_event_trigger_return_safety.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
@@ -35,6 +37,12 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         self.assertIn("from anon,authenticated",sql)
         self.assertIn("grant all on public.notifications",sql)
         self.assertIn("to service_role",sql)
+
+    def test_domain_event_producers_cover_core_business_lifecycles(self):
+        sql=(MIGRATIONS/"20261130130659_p09_domain_event_outbox_producers.sql").read_text().lower()
+        for table in ("orders","smartteam_visits","reward_approval_requests","reward_redemptions","order_approvals"):
+            self.assertIn(f"on public.{table}",sql)
+        self.assertIn("public.event_outbox",sql)
 
     def test_private_notification_realtime_is_recipient_bound(self):
         sql=(MIGRATIONS/"20261130130001_p09_private_notification_realtime.sql").read_text().lower()
