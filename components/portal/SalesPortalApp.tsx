@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { usePortalRouteGuard } from '@/components/auth/usePortalRouteGuard';
+import { createWorkflowApi } from '@salesx-ai/api-client';
 import { getSalesXPortalKeyForPath, getSalesXPortalUrlForPath } from '@/components/auth/portalUrls';
 import { AnalyticsWorkspace } from '@/components/analytics/AnalyticsWorkspace';
 import Link from 'next/link';
@@ -83,7 +84,6 @@ import {
   INITIAL_VISITS,
   INITIAL_ORDERS,
   INITIAL_PROMOTIONS,
-  INITIAL_NOTIFICATIONS,
   INITIAL_LEADS,
   MONTHLY_REALIZATION_DATA,
   PERFORMANCE_BY_PERIOD,
@@ -121,6 +121,7 @@ const LEGACY_SMARTTEAM_UI_ENABLED = false;
 export function SalesPortalApp() {
   const { theme, toggleTheme } = useTheme();
   const auth = useSalesXAuth();
+  const workflowApi = useMemo(() => auth.apiClient && auth.activeOrganizationId ? createWorkflowApi(auth.apiClient, auth.activeOrganizationId) : null, [auth.apiClient, auth.activeOrganizationId]);
   const [portalSwitchBusy,setPortalSwitchBusy]=useState(false);
   usePortalRouteGuard("sales");
   const router = useRouter();
@@ -152,9 +153,9 @@ export function SalesPortalApp() {
   const [visits, setVisits] = useState<VisitItem[]>(INITIAL_VISITS);
   const [orders, setOrders] = useState<OrderRecord[]>(INITIAL_ORDERS);
   const [leads, setLeads] = useState<LeadRecord[]>(INITIAL_LEADS);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS
-  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationLoading,setNotificationLoading]=useState(false);
+  const [notificationError,setNotificationError]=useState<string|null>(null);
 
   // Filters & Search
   const [berandaPeriod, setBerandaPeriod] = useState<'today' | 'yesterday' | 'week'>('today');
@@ -241,6 +242,46 @@ export function SalesPortalApp() {
     setBannerToast(msg);
     setTimeout(() => setBannerToast(null), 3500);
   };
+
+  useEffect(() => {
+    if (auth.status !== 'authenticated' || !workflowApi || !auth.canPerformApiAction('notification.inbox.read')) {
+      setNotifications([]);
+      return;
+    }
+    let active = true;
+    const load = async () => {
+      setNotificationLoading(true);
+      try {
+        const records = await workflowApi.notifications(false,100);
+        if (!active) return;
+        setNotifications(records.map((record) => {
+          const elapsed = Math.max(0,Date.now()-new Date(record.created_at).getTime());
+          const minutes = Math.floor(elapsed/60000);
+          const timeAgo = minutes < 1 ? 'Baru saja' : minutes < 60 ? `${minutes} menit lalu` : minutes < 1440 ? `${Math.floor(minutes/60)} jam lalu` : `${Math.floor(minutes/1440)} hari lalu`;
+          return {id:record.id,title:record.title,detail:record.body,timeAgo,category:['system','security'].includes(record.category) ? 'Sistem' as const : 'Aktivitas' as const,read:Boolean(record.read_at)};
+        }));
+        setNotificationError(null);
+      } catch (cause) {
+        if (active) setNotificationError(cause instanceof Error ? cause.message : 'Notifikasi gagal dimuat dari server.');
+      } finally {
+        if (active) setNotificationLoading(false);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(),30000);
+    return () => { active = false; window.clearInterval(timer); };
+  },[auth.status,auth.activeOrganizationId,auth.context?.session_id,auth.canPerformApiAction,workflowApi]);
+
+  useEffect(() => {
+    if (auth.status !== 'authenticated' || !workflowApi || !auth.canPerformApiAction('notification.preferences.read')) return;
+    let active = true;
+    void workflowApi.notificationPreferences().then((items) => {
+      if (!active) return;
+      const preference = items.find((item) => item.event_category === 'smartteam');
+      setNotifToggle(preference?.in_app_enabled ?? true);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  },[auth.status,auth.activeOrganizationId,workflowApi,auth.canPerformApiAction]);
 
   // Derived KPIs
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
@@ -2629,17 +2670,24 @@ export function SalesPortalApp() {
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        setNotifications((prev) =>
-                          prev.map((n) => ({ ...n, read: true }))
-                        )
-                      }
+                      onClick={async () => {
+                        if (!workflowApi) return;
+                        try {
+                          await Promise.all(notifications.filter((item) => !item.read).map((item) => workflowApi.markNotificationRead(item.id)));
+                          setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+                          setNotificationError(null);
+                        } catch (cause) {
+                          setNotificationError(cause instanceof Error ? cause.message : 'Status notifikasi gagal diperbarui.');
+                        }
+                      }}
                       className="text-xs font-semibold text-[#348CB2] hover:underline cursor-pointer"
                     >
                       Tandai Semua Dibaca
                     </button>
                   </div>
 
+                  {notificationError && <p role="alert" className="text-xs text-red-600">{notificationError}</p>}
+                  {notificationLoading && <p className="text-xs text-[var(--color-text-muted)]">Memuat notifikasi dari server…</p>}
                   <div className="space-y-2.5">
                     {filteredNotifs.map((n) => (
                       <div
@@ -2663,6 +2711,7 @@ export function SalesPortalApp() {
                         </p>
                       </div>
                     ))}
+                    {!notificationLoading && filteredNotifs.length === 0 && <p className="rounded-xl border border-dashed border-[var(--color-border)] p-6 text-center text-xs text-[var(--color-text-muted)]">Belum ada notifikasi untuk organisasi aktif.</p>}
                   </div>
                 </div>
               )}
@@ -2751,7 +2800,18 @@ export function SalesPortalApp() {
                       <input
                         type="checkbox"
                         checked={notifToggle}
-                        onChange={(e) => setNotifToggle(e.target.checked)}
+                        onChange={async (e) => {
+                          const enabled = e.target.checked;
+                          setNotifToggle(enabled);
+                          if (!workflowApi || !auth.canPerformApiAction('notification.preferences.manage')) return;
+                          try {
+                            await workflowApi.saveNotificationPreference({event_category:'smartteam',in_app_enabled:enabled});
+                            setNotificationError(null);
+                          } catch (cause) {
+                            setNotifToggle(!enabled);
+                            setNotificationError(cause instanceof Error ? cause.message : 'Preferensi notifikasi gagal disimpan.');
+                          }
+                        }}
                         className="h-4 w-4 accent-[#348CB2]"
                       />
                     </div>
