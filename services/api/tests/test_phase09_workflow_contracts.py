@@ -60,6 +60,21 @@ class Phase09WorkflowContractTests(unittest.TestCase):
     def test_every_registered_api_route_has_one_action_contract(self):
         validate_api_action_matrix(app.routes)
 
+    def test_customer_portals_do_not_seed_fake_notifications(self):
+        portal_paths = (
+            "components/portal/SalesPortalApp.tsx",
+            "components/company/CompanyPortalApp.tsx",
+            "components/customer/CustomerPortalApp.tsx",
+            "components/distributor/DistributorPortalApp.tsx",
+            "components/principal/PrincipalPortalApp.tsx",
+            "components/supervisor/SupervisorPortalApp.tsx",
+        )
+        for relative_path in portal_paths:
+            source=(ROOT/relative_path).read_text()
+            self.assertNotIn("INITIAL_NOTIFICATIONS",source,relative_path)
+            self.assertNotIn("CUSTOMER_NOTIFICATIONS",source,relative_path)
+            self.assertTrue("createWorkflowApi" in source or "useTenantNotifications" in source,relative_path)
+
     def test_workflow_worker_uses_registered_actions_only(self):
         source=(ROOT/"services"/"api"/"app"/"services"/"workflow_worker.py").read_text()
         self.assertIn('action!="notification.create"',source)
