@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useTenantNotifications } from '@/components/notifications/useTenantNotifications';
 import { usePortalRouteGuard } from '@/components/auth/usePortalRouteGuard';
 import { AnalyticsWorkspace } from '@/components/analytics/AnalyticsWorkspace';
 import Link from 'next/link';
@@ -55,8 +56,6 @@ import { SmartRewardWorkspace } from '@/components/smart-reward/SmartRewardWorks
 import { PortalSignupAction } from '@/components/auth/PortalSignupAction';
 import {
   formatRupiah,
-  INITIAL_NOTIFICATIONS,
-  type NotificationItem,
 } from '@/lib/salesx-data';
 import {
   DISTRIBUTOR_PROFILE,
@@ -119,6 +118,7 @@ export type DistributorTab =
 
 export function DistributorPortalApp() {
   const auth = useSalesXAuth();
+  const { notifications, markAllRead } = useTenantNotifications();
   usePortalRouteGuard("distributor");
   const { theme, toggleTheme } = useTheme();
 
@@ -157,9 +157,6 @@ export function DistributorPortalApp() {
   );
   const [promos, setPromos] = useState<DistributorPromoCampaign[]>(
     INITIAL_DISTRIBUTOR_PROMOS
-  );
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS
   );
 
   // Filters per module
@@ -2349,7 +2346,7 @@ export function DistributorPortalApp() {
         onClose={() => setNotificationsOpen(false)}
         notifications={notifications}
         onMarkAllRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          void markAllRead()
         }
       />
       <CoverageManageModal
