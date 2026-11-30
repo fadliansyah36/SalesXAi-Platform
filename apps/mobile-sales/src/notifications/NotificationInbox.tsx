@@ -3,7 +3,7 @@ import {Pressable} from "react-native";
 import {createWorkflowApi} from "@salesx-ai/api-client";
 import {NativeInline,NativeStack,NativeSurface,NativeText,useNativeTheme} from "@salesx-ai/design-system/native";
 
-type AuthProps={status:string;apiClient:any;activeOrganizationId:string|null;canPerformApiAction:(id:any)=>boolean;};
+type AuthProps={status:string;apiClient:any;activeOrganizationId:string|null;canPerformApiAction:(id:any)=>boolean;contextEpoch?:number;};
 type Item={id:string;category:string;title:string;body:string;read_at:string|null;created_at:string;action_url:string|null;};
 
 export function NotificationInbox({auth}:{auth:AuthProps}){
