@@ -76,7 +76,7 @@ export function PortalLoginView({ onCompleteLogin }: PortalLoginViewProps) {
     const candidates=memberships.map(membership=>({
       membership,
       destination:getPreferredPortalPath([...context.platform_permissions,...membership.permissions]),
-    })).filter((candidate):candidate is {membership:typeof memberships[number];destination:string}=>Boolean(candidate.destination)&&candidate.destination!=="/super-admin"&&!candidate.destination.startsWith("/admin"))
+    })).filter((candidate):candidate is {membership:typeof memberships[number];destination:string}=>typeof candidate.destination==="string"&&candidate.destination!=="/super-admin"&&!candidate.destination.startsWith("/admin"))
       .sort((a,b)=>(priority[a.destination]??99)-(priority[b.destination]??99));
     const preferred=candidates[0];
     if(preferred){
