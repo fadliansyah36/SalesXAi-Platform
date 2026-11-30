@@ -129,6 +129,19 @@ Implemented and committed to `main`:
 - Notification inbox integration wired to FastAPI across Sales, Company, Customer, Distributor, Principal, Supervisor and Expo Mobile Sales portals; seeded notification arrays were removed from these customer-facing portal views.
 - Durable worker loop for outbox dispatch, event-triggered workflow runs, scheduled workflow/notification jobs, step progression, approval pause/resume, bounded retry and dead-letter state.
 
-Current Phase 09 status remains **IN_PROGRESS**. The API route action-matrix CI initially exposed three mismatched dependency IDs; those were corrected. Final API/static/portal CI for the latest commit is pending and must be checked before claiming validation. External email/push provider delivery, Web push subscriptions, operator-facing dead-letter replay controls and broader domain event coverage are not yet complete. GitHub pushes triggered the existing Railway deployment pipeline automatically. At the time of this status update, the four portal services reported SUCCESS and the latest `salesx-api` deployment was QUEUED; API runtime health must be checked after that deployment settles. No separate Railway service or staging environment was created.
+Current Phase 09 status remains **IN_PROGRESS**. The API route action-matrix CI initially exposed three mismatched dependency IDs; those were corrected. The latest completed API validation run `46427525948` on code commit `fb41dd48b8bbdd320af6773e9fb37a54a1275ee5` passed API unit tests, compileall, Ruff, FastAPI container build, Web auth typecheck/lint, Expo Mobile Sales typecheck/build, full repository migration replay on ephemeral Supabase, and the isolated tenant/redemption integration test. Independent portal build run `46427525931` and the broader foundation/container verification runs were still pending/in progress at the time of this update. External email/push provider delivery, Web push subscriptions, operator-facing dead-letter replay controls and broader domain event coverage are not yet complete. GitHub pushes triggered the existing Railway deployment pipeline automatically. At the time of this status update, the four portal services reported SUCCESS and the latest `salesx-api` deployment was QUEUED; API runtime health must be checked after that deployment settles. No separate Railway service or staging environment was created.
 
 - Supabase Security Advisor after Phase 09 migrations: **0 lints**; Health Advisor: **0 lints**. RLS enabled on **100/100** public base tables.
+
+### Phase 09 validation snapshot — 2026-11-30 20:xx WIB
+
+- API checks: **SUCCESS** — run `46427525948`.
+- Web auth static/typecheck/lint: **SUCCESS** — run `46427525948`.
+- Mobile Sales typecheck and Expo build: **SUCCESS** — run `46427525948`.
+- Full repository Supabase migration replay in ephemeral CI database: **SUCCESS** — run `46427525948`.
+- Isolated tenant isolation / parallel redemption CI test: **SUCCESS** — run `46427525948`.
+- Independent portal build matrix: **PENDING** — run `46427525931`.
+- Foundation all-workspace build and Railway container runtime matrix: **IN_PROGRESS** — runs `46427526131` and `46427526106`.
+- Bound Railway `salesx-api`: existing service remains LIVE, but latest Phase 09 deployment `1a66854f-79ac-4ee5-ab1c-dbdae603eb1c` is **QUEUED**; do not claim Phase 09 API deployment is live until a successful deployment and readiness evidence are returned.
+
+The user waived real-world/field testing. CI ephemeral migration replay and automated engineering checks are retained as engineering validation, not represented as real-world acceptance. No production tenant data or persistent mock data was inserted.
