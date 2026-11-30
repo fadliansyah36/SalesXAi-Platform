@@ -28,10 +28,10 @@ class AnalyticsRepository:
                ), allowed_scopes as (
                  select distinct
                    case when a.key='sales_rep' then 'user'
-                        when a.scope_type='organization' then 'tenant'
+                        when a.scope_type in ('tenant','organization') then 'tenant'
                         else a.scope_type end scope_type,
                    case when a.key='sales_rep' then a.user_id
-                        when a.scope_type='organization' then a.organization_id
+                        when a.scope_type in ('tenant','organization') then null::uuid
                         else a.scope_id end scope_id
                  from assignments a
                  union
