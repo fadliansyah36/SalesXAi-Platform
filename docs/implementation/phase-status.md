@@ -2,7 +2,8 @@
 
 ## Latest verified continuation — Phase 08 Analytics & Reporting + portal routing
 
-- Source branch: `main`; parent source commit: `85dcf0d597c0d6e20387b51ab71fc28a625bcd73`.
+- Source branch: `main`; prior baseline commit: `85dcf0d597c0d6e20387b51ab71fc28a625bcd73`; continuation commit: `15c74172db496b9c3ce4fe4b59ab975acc580dd6`.
+- Portal handoff failure no longer falls back to a cross-origin destination without a one-time session ticket; it emits a same-origin UI event and remains on the current origin. Users with no authorized portal likewise remain in place rather than being bounced across portal roots.
 - Phase 08 remains **IN_PROGRESS**. Existing KPI aggregation, private CSV export lifecycle, signed download, scheduler, and Web/Expo consumers remain present. This continuation corrects non-additive KPI card rollups and removes Super Admin from public portal destination resolution.
 - KPI card semantics: additive metrics sum across the selected period; `inventory.available` and `outlets.covered` use the latest period snapshot instead of summing daily snapshots.
 - Public portal destinations are Sales, Customer, Company, Distributor, Principal and Supervisor. Super Admin is not exposed as a selectable destination or as an `/admin` alias; its dedicated `/super-admin` path remains directly addressable and still requires Super Admin route and backend authorization.

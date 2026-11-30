@@ -24,7 +24,16 @@ export function usePortalRouteGuard(portal:PortalKey){
   const target=destination?getSalesXPortalKeyForPath(destination):null;
   if(target&&targetMembership){
    auth.setActiveOrganization(targetMembership.membership.organization_id);
-   void auth.createPortalHandoff(target,targetMembership.membership.organization_id).then(url=>window.location.replace(url)).catch(()=>window.location.replace(getSalesXPortalUrlForPath(destination!)));
-  }else window.location.replace(getSalesXPortalUrlForPath("/"));
+   void auth.createPortalHandoff(target,targetMembership.membership.organization_id)
+    .then(url=>window.location.replace(url))
+    .catch(()=>{
+     // Never fall back to a cross-origin portal URL without a one-time session ticket.
+     // Keeping the current origin prevents an unauthenticated portal-to-portal redirect loop.
+     window.dispatchEvent(new CustomEvent("salesx:portal-handoff-failed",{detail:{target,organizationId:targetMembership.membership.organization_id}}));
+    });
+  }else{
+   // No authorized destination: remain on the current origin instead of bouncing through public portals.
+   window.dispatchEvent(new CustomEvent("salesx:portal-access-denied",{detail:{portal}}));
+  }
  },[auth.status,auth.activeMembership,auth.context,auth.canAccessPortal,auth.createPortalHandoff,auth.setActiveOrganization,portal]);
 }
