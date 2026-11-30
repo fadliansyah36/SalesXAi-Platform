@@ -16,6 +16,7 @@ import { SmartTeamHome } from "./src/smart-team/SmartTeamHome";
 import { SmartOrderHome } from "./src/smart-order/SmartOrderHome";
 import { SmartRewardHome } from "./src/smart-reward/SmartRewardHome";
 import { AnalyticsHome } from "./src/analytics/AnalyticsHome";
+import { NotificationInbox } from "./src/notifications/NotificationInbox";
 import { LocationTrackingControl } from "./src/location/LocationTrackingControl";
 import "./src/location/locationTracking";
 
@@ -181,6 +182,7 @@ function SalesHome({auth}:{auth:AuthState}){
        <SmartOrderHome auth={auth}/>
        <SmartRewardHome auth={auth}/>
        <AnalyticsHome auth={auth}/>
+       <NotificationInbox auth={auth}/>
          <LocationTrackingControl api={auth.apiClient} organizationId={auth.activeOrganizationId} accessToken={auth.session?.access_token??null} actorUserId={auth.context?.user.id??null} shiftId={activeShiftId} shiftContextReady={shiftContextReady}/>
         </>}
 
