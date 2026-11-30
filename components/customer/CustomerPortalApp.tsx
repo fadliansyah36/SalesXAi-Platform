@@ -2,6 +2,7 @@
 import { getSalesXPortalUrlForPath } from '@/components/auth/portalUrls';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTenantNotifications } from '@/components/notifications/useTenantNotifications';
 import { usePortalRouteGuard } from '@/components/auth/usePortalRouteGuard';
 import Link from 'next/link';
 import {
