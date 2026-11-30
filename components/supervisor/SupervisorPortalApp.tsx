@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTenantNotifications } from '@/components/notifications/useTenantNotifications';
 import { usePortalRouteGuard } from '@/components/auth/usePortalRouteGuard';
 import { AnalyticsWorkspace } from '@/components/analytics/AnalyticsWorkspace';
 import { SmartTeamConsole } from '@/components/smart-team/SmartTeamConsole';
