@@ -17,7 +17,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261130130001_p09_private_notification_realtime.sql",
             "20261130130659_p09_domain_event_outbox_producers.sql",
             "20261130130823_p09_domain_event_trigger_return_safety.sql",
-            "20261130131100_p09_explicit_internal_table_deny_policies.sql",
+            "20261130131017_p09_explicit_internal_table_deny_policies.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
