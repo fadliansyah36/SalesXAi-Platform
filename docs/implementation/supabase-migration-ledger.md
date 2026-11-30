@@ -9,7 +9,7 @@
 ## Live ledger reconciliation
 
 - Total applied migrations: **127**
-- Latest applied version: **20261130131100**
+- Latest applied version: **20261130131017**
 - Phase 06 applied migrations: **19**
 - Phase 07 applied migrations: **7**
 - Phase 08 applied migrations: **28**
