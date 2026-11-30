@@ -78,6 +78,9 @@ async def _dispatch_event(connection:asyncpg.Connection,event:asyncpg.Record,wor
                                    values($1,$2,$3,$4,$5,$6::jsonb) on conflict(run_id,step_key) do nothing""",
                                 run["id"],event["organization_id"],step["key"],index,step["type"],json.dumps(step))
         await connection.execute(
+            "update public.event_inbox set processed_at=now(),outcome='processed' where consumer_key='workflow-notification-dispatcher' and event_id=$1",
+            event["id"])
+        await connection.execute(
             """update public.event_outbox set published_at=now(),lease_owner=null,lease_expires_at=null,
                  last_error_code=null,last_error_message=null where id=$1 and lease_owner=$2""",
             event["id"],worker_id)
@@ -175,7 +178,7 @@ async def _process_scheduled_jobs(connection:asyncpg.Connection,worker_id:str):
                            lease_owner=null,lease_expires_at=null,updated_at=now() where id=$1""",job["id"])
         except Exception as exc:
             await connection.execute(
-                """update public.scheduled_jobs set last_status='failed',last_error_code='scheduled_job_failed',
+                """update public.scheduled_jobs set enabled=case when attempt_count>=max_attempts then false else enabled end,\n                   last_status='failed',last_error_code='scheduled_job_failed',
                    last_error_message=$2,retry_at=case when attempt_count<max_attempts then now()+make_interval(secs=>least(power(2,attempt_count)::int,3600)) else null end,
                    lease_owner=null,lease_expires_at=null,updated_at=now() where id=$1""",job["id"],str(exc)[:1000])
 
@@ -190,6 +193,7 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
              started_at=coalesce(started_at,now()),updated_at=now()
            from picked where r.id=picked.id returning r.*""")
     for run in runs:
+        step=None
         try:
             async with connection.transaction():
                 step=await connection.fetchrow(
@@ -264,6 +268,12 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
                     """update public.workflow_runs set status='queued',available_at=now(),
                        current_step_key=$2,updated_at=now() where id=$1""",run["id"],step["step_key"])
         except Exception as exc:
+            if step is not None:
+                await connection.execute(
+                    """update public.workflow_steps set status=case when attempt_count >= $2 then 'failed' else 'pending' end,
+                       last_error_code='workflow_step_failed',last_error_message=$3,updated_at=now()
+                       where id=$1 and status='running'""",
+                    step["id"],run["max_attempts"],str(exc)[:1000])
             await connection.execute(
                 """update public.workflow_runs set
                      status=case when attempt_count>=max_attempts then 'dead_lettered' else 'retrying' end,
