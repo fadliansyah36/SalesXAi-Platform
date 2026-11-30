@@ -163,3 +163,95 @@ async def decide_approval(connection: asyncpg.Connection, organization_id: UUID,
                    where id=$1 and organization_id=$3 and status='waiting_approval'""",
                 row["workflow_run_id"],decision,organization_id)
         return dict(row)
+
+
+async def create_workflow_definition(connection:asyncpg.Connection,organization_id:UUID,user_id:UUID,payload:dict[str,Any])->dict[str,Any]:
+    definition=payload["definition"]
+    steps=definition.get("steps")
+    if not isinstance(steps,list) or not 1<=len(steps)<=100:
+        raise APIError(422,"invalid_workflow_definition","A workflow must define between 1 and 100 steps.")
+    seen=set()
+    for step in steps:
+        if not isinstance(step,dict) or not isinstance(step.get("key"),str) or step.get("type") not in {"action","condition","approval","delay","event"}:
+            raise APIError(422,"invalid_workflow_step","Each step requires a unique key and supported type.")
+        if step["key"] in seen: raise APIError(422,"duplicate_workflow_step","Workflow step keys must be unique.")
+        seen.add(step["key"])
+        if step["type"]=="action" and step.get("action") not in {"notification.create"}:
+            raise APIError(422,"workflow_action_not_allowed","Only registered server-side workflow actions may be used.")
+        if step["type"]=="event" and not isinstance(step.get("event_type"),str):
+            raise APIError(422,"workflow_event_type_required","Event steps require event_type.")
+    if payload["trigger_type"]=="event":
+        event_type=payload.get("trigger_config",{}).get("event_type")
+        if not isinstance(event_type,str) or not event_type:
+            raise APIError(422,"workflow_trigger_event_required","Event-triggered workflows require trigger_config.event_type.")
+    row=await connection.fetchrow(
+        """with next_version as (
+             select coalesce(max(version),0)+1 version from public.workflow_definitions
+             where organization_id=$1 and workflow_key=$2
+           )
+           insert into public.workflow_definitions
+             (organization_id,workflow_key,version,name,description,trigger_type,trigger_config,definition,status,created_by,updated_by)
+           select $1,$2,next_version.version,$3,$4,$5,$6::jsonb,$7::jsonb,'draft',$8,$8 from next_version
+           returning id,workflow_key,version,name,description,trigger_type,trigger_config,status,created_at,updated_at""",
+        organization_id,payload["workflow_key"],payload["name"],payload.get("description"),
+        payload["trigger_type"],json.dumps(payload.get("trigger_config",{})),json.dumps(definition),user_id)
+    return dict(row)
+
+
+async def update_workflow_definition_status(connection:asyncpg.Connection,organization_id:UUID,user_id:UUID,workflow_id:UUID,status:str)->dict[str,Any]:
+    if status not in {"active","paused","archived"}:
+        raise APIError(422,"invalid_workflow_status","Workflow status must be active, paused or archived.")
+    row=await connection.fetchrow(
+        """update public.workflow_definitions set status=$4,updated_by=$3,updated_at=now()
+           where id=$1 and organization_id=$2 and status<>'archived'
+           returning id,workflow_key,version,name,status,updated_at""",
+        workflow_id,organization_id,user_id,status)
+    if row is None: raise APIError(404,"workflow_not_found","Workflow definition was not found.")
+    return dict(row)
+
+
+async def list_scheduled_jobs(connection:asyncpg.Connection,organization_id:UUID,limit:int)->list[dict[str,Any]]:
+    rows=await connection.fetch(
+        """select id,job_key,job_type,schedule_kind,timezone,local_time,interval_seconds,day_of_week,day_of_month,
+                  next_run_at,retry_at,enabled,parameters,attempt_count,max_attempts,last_run_at,last_status,last_error_code,created_at,updated_at
+           from public.scheduled_jobs where organization_id=$1 order by next_run_at,id limit $2""",organization_id,limit)
+    return [dict(row) for row in rows]
+
+
+async def create_scheduled_job(connection:asyncpg.Connection,organization_id:UUID,user_id:UUID,payload:dict[str,Any])->dict[str,Any]:
+    from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
+    try: ZoneInfo(payload["timezone"])
+    except ZoneInfoNotFoundError as exc: raise APIError(422,"invalid_timezone","A valid IANA timezone is required.") from exc
+    params=payload.get("parameters",{})
+    if payload["job_type"]=="workflow.trigger":
+        workflow_id=params.get("workflow_id")
+        try: workflow_uuid=UUID(str(workflow_id))
+        except (ValueError,TypeError) as exc: raise APIError(422,"workflow_id_required","workflow.trigger requires a valid workflow_id.") from exc
+        exists=await connection.fetchval("select exists(select 1 from public.workflow_definitions where id=$1 and organization_id=$2 and status='active')",workflow_uuid,organization_id)
+        if not exists: raise APIError(422,"workflow_not_active","Scheduled workflow must reference an active definition in this tenant.")
+    elif payload["job_type"]=="notification.create":
+        try: recipient=UUID(str(params.get("recipient_user_id")))
+        except (ValueError,TypeError) as exc: raise APIError(422,"recipient_required","notification.create requires recipient_user_id.") from exc
+        member=await connection.fetchval("select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",organization_id,recipient)
+        if not member: raise APIError(422,"recipient_not_in_tenant","Notification recipient must be an active tenant member.")
+        if not isinstance(params.get("title"),str) or not params["title"].strip(): raise APIError(422,"notification_title_required","Notification title is required.")
+    else:
+        raise APIError(422,"scheduled_job_type_not_allowed","Only workflow.trigger and notification.create are currently registered.")
+    row=await connection.fetchrow(
+        """insert into public.scheduled_jobs
+           (organization_id,job_key,job_type,schedule_kind,timezone,local_time,interval_seconds,day_of_week,day_of_month,
+            next_run_at,parameters,max_attempts,created_by)
+           values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13)
+           returning id,job_key,job_type,schedule_kind,timezone,next_run_at,enabled,parameters,created_at""",
+        organization_id,payload["job_key"],payload["job_type"],payload["schedule_kind"],payload["timezone"],
+        payload.get("local_time"),payload.get("interval_seconds"),payload.get("day_of_week"),payload.get("day_of_month"),
+        payload["next_run_at"],json.dumps(params),payload.get("max_attempts",8),user_id)
+    return dict(row)
+
+
+async def set_scheduled_job_enabled(connection:asyncpg.Connection,organization_id:UUID,job_id:UUID,enabled:bool)->dict[str,Any]:
+    row=await connection.fetchrow(
+        """update public.scheduled_jobs set enabled=$3,lease_owner=null,lease_expires_at=null,updated_at=now()
+           where id=$1 and organization_id=$2 returning id,enabled,updated_at""",job_id,organization_id,enabled)
+    if row is None: raise APIError(404,"scheduled_job_not_found","Scheduled job was not found.")
+    return dict(row)
