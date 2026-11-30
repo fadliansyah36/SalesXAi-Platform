@@ -90,17 +90,13 @@ async def process_export(connection: asyncpg.Connection, job: asyncpg.Record):
     if not run:
         raise RuntimeError("report_run_not_found")
     rows = await connection.fetch(
-        """select s.metric_key,d.display_name,s.period_grain,s.period_start,s.period_end,
-                  s.scope_type,s.scope_id,s.metric_value,d.unit,s.source_watermark,s.calculated_at
-           from public.analytics_metric_snapshots s
-           join public.analytics_metric_definitions d on d.metric_key=s.metric_key
-           where s.organization_id=$1 and s.period_grain=$2
-             and s.period_end >= $3 and s.period_start <= $4
-             and (($5='tenant' and s.scope_type='tenant') or
-                  ($5<>'tenant' and s.scope_type=$5 and s.scope_id=$6))
-           order by s.period_start,s.metric_key,s.scope_type,s.scope_id""",
-        run["organization_id"], run["period_grain"], run["period_start"], run["period_end"],
-        run["scope_type"], run["scope_id"],
+        """select m.metric_key,d.display_name,m.period_grain,m.period_start,m.period_end,
+                  m.scope_type,m.scope_id,m.metric_value,d.unit,m.source_watermark,m.calculated_at
+           from public.analytics_period_metrics($1,$2,$3,$4,$5,$6,$7) m
+           join public.analytics_metric_definitions d on d.metric_key=m.metric_key
+           order by m.period_start,m.metric_key,m.scope_type,m.scope_id""",
+        run["organization_id"], run["requested_by"], run["period_start"], run["period_end"],
+        run["period_grain"], run["scope_type"], run["scope_id"],
     )
     output = io.StringIO(newline="")
     writer = csv.writer(output)
