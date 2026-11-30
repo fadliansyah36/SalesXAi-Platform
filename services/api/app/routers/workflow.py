@@ -89,7 +89,7 @@ async def notifications_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100
 @router.patch("/{organization_id}/notifications/{notification_id}/read")
 async def notifications_mark_read(organization_id:UUID,notification_id:UUID,
     principal:Principal=Depends(get_current_principal),
-    tenant:TenantContext=Depends(require_api_action("notification.inbox.read")),
+    tenant:TenantContext=Depends(require_api_action("notification.inbox.mark_read")),
     connection:asyncpg.Connection=Depends(get_connection)):
     if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
     return await service.mark_notification_read(connection,organization_id,principal.user_id,notification_id)
@@ -161,7 +161,7 @@ async def workflow_definition_create(organization_id:UUID,payload:WorkflowDefini
 @router.patch("/{organization_id}/workflows/{workflow_id}/status")
 async def workflow_definition_status(organization_id:UUID,workflow_id:UUID,payload:WorkflowStatusUpdate,
     principal:Principal=Depends(get_current_principal),
-    tenant:TenantContext=Depends(require_api_action("workflow.definitions.manage")),
+    tenant:TenantContext=Depends(require_api_action("workflow.definitions.status")),
     connection:asyncpg.Connection=Depends(get_connection)):
     if tenant.organization_id!=organization_id: raise APIError(403,"organization_context_mismatch","The requested organization does not match the active tenant context.")
     return await service.update_workflow_definition_status(connection,organization_id,principal.user_id,workflow_id,payload.status)
@@ -186,7 +186,7 @@ async def scheduled_job_create(organization_id:UUID,payload:ScheduledJobCreate,
 
 @router.patch("/{organization_id}/scheduled-jobs/{job_id}")
 async def scheduled_job_update(organization_id:UUID,job_id:UUID,payload:ScheduledJobEnabled,
-    tenant:TenantContext=Depends(require_api_action("workflow.schedules.manage")),
+    tenant:TenantContext=Depends(require_api_action("workflow.schedules.update")),
     connection:asyncpg.Connection=Depends(get_connection)):
     if tenant.organization_id!=organization_id: raise APIError(403,"organization_context_mismatch","The requested organization does not match the active tenant context.")
     return await service.set_scheduled_job_enabled(connection,organization_id,job_id,payload.enabled)
