@@ -17,6 +17,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261130130001_p09_private_notification_realtime.sql",
             "20261130130659_p09_domain_event_outbox_producers.sql",
             "20261130130823_p09_domain_event_trigger_return_safety.sql",
+            "20261130131100_p09_explicit_internal_table_deny_policies.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
@@ -43,6 +44,11 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         for table in ("orders","smartteam_visits","reward_approval_requests","reward_redemptions","order_approvals"):
             self.assertIn(f"on public.{table}",sql)
         self.assertIn("public.event_outbox",sql)
+
+    def test_internal_outbox_and_delivery_tables_are_explicitly_denied(self):
+        sql=(MIGRATIONS/"20261130131100_p09_explicit_internal_table_deny_policies.sql").read_text().lower()
+        for table in ("event_outbox","event_inbox","notification_deliveries"):
+            self.assertIn(f"on public.{table} for all to authenticated using (false)",sql)
 
     def test_private_notification_realtime_is_recipient_bound(self):
         sql=(MIGRATIONS/"20261130130001_p09_private_notification_realtime.sql").read_text().lower()
