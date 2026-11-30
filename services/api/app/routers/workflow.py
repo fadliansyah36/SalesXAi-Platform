@@ -1,0 +1,119 @@
+from typing import Literal
+from uuid import UUID
+
+import asyncpg
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from app.db import get_connection
+from app.security.dependencies import Principal, TenantContext, get_current_principal, require_api_action
+from app.services import workflow_notifications as service
+
+router=APIRouter(prefix="/organizations",tags=["workflow-notifications"])
+
+
+class NotificationPreferenceWrite(BaseModel):
+    event_category: str = Field(min_length=1,max_length=80,pattern=r"^[a-z0-9_.-]+$")
+    in_app_enabled: bool = True
+    email_enabled: bool = False
+    push_enabled: bool = False
+    quiet_hours: dict = Field(default_factory=dict)
+
+
+class WorkflowRunCreate(BaseModel):
+    idempotency_key: str = Field(min_length=8,max_length=160)
+    input: dict = Field(default_factory=dict)
+
+
+class ApprovalDecision(BaseModel):
+    decision: Literal["approved","rejected"]
+    note: str | None = Field(default=None,max_length=1000)
+
+
+@router.get("/{organization_id}/notifications")
+async def notifications_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100),unread_only:bool=False,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("notification.inbox.read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.list_notifications(connection,organization_id,principal.user_id,limit,unread_only)
+
+
+@router.patch("/{organization_id}/notifications/{notification_id}/read")
+async def notifications_mark_read(organization_id:UUID,notification_id:UUID,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("notification.inbox.read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.mark_notification_read(connection,organization_id,principal.user_id,notification_id)
+
+
+@router.get("/{organization_id}/notification-preferences")
+async def notification_preferences_list(organization_id:UUID,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("notification.preferences.read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.list_preferences(connection,organization_id,principal.user_id)
+
+
+@router.put("/{organization_id}/notification-preferences")
+async def notification_preferences_save(organization_id:UUID,payload:NotificationPreferenceWrite,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("notification.preferences.manage")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.save_preference(connection,organization_id,principal.user_id,payload.model_dump())
+
+
+@router.get("/{organization_id}/workflows")
+async def workflows_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100),
+    tenant:TenantContext=Depends(require_api_action("workflow.definitions.read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.list_workflow_definitions(connection,organization_id,limit)
+
+
+@router.get("/{organization_id}/workflow-runs")
+async def workflow_runs_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100),
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("workflow.runs.read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.list_workflow_runs(connection,organization_id,principal.user_id,limit)
+
+
+@router.post("/{organization_id}/workflows/{workflow_id}/runs",status_code=202)
+async def workflow_run_create(organization_id:UUID,workflow_id:UUID,payload:WorkflowRunCreate,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("workflow.runs.create")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.create_workflow_run(connection,organization_id,principal.user_id,workflow_id,payload.model_dump(),None)
+
+
+@router.post("/{organization_id}/workflow-runs/{run_id}/cancel")
+async def workflow_run_cancel(organization_id:UUID,run_id:UUID,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("workflow.runs.cancel")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.cancel_workflow_run(connection,organization_id,principal.user_id,run_id)
+
+
+@router.get("/{organization_id}/approvals")
+async def approvals_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100),
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("workflow.approvals.read")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.list_approvals(connection,organization_id,principal.user_id,limit)
+
+
+@router.post("/{organization_id}/approvals/{approval_id}/decision")
+async def approval_decide(organization_id:UUID,approval_id:UUID,payload:ApprovalDecision,
+    principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("workflow.approvals.decide")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    return await service.decide_approval(connection,organization_id,principal.user_id,approval_id,payload.decision,payload.note)
