@@ -96,34 +96,32 @@ begin
   )
   select a.metric_key,p_period_grain,a.period_start,a.period_end,a.scope_type,a.scope_id,
          a.metric_value,'{}'::jsonb,a.source_watermark,a.calculated_at
-  from aggregated a
+  from aggregated a;
 
-  union all
-
-  select 'outlets.covered'::text,p_period_grain,p_period_start,p_period_end,
-         p_scope_type,p_scope_id,count(distinct v.outlet_id)::numeric,
-         jsonb_build_object('aggregation','distinct_count','window','selected_period'),
-         max(v.updated_at),now()
-  from public.smartteam_visits v
-  left join public.sales_profiles sp
-    on sp.id=v.sales_profile_id and sp.organization_id=v.organization_id
-  left join public.organization_memberships m
-    on m.id=sp.membership_id and m.organization_id=sp.organization_id
-  where p_scope_type is not null
-    and v.organization_id=p_organization_id
-    and v.check_in_at is not null
-    and v.check_out_at is not null
-    and v.check_in_at >= (p_period_start::timestamp at time zone v_timezone)
-    and v.check_in_at < ((p_period_end+1)::timestamp at time zone v_timezone)
-    and (
-      (p_scope_type='tenant' and p_scope_id is null)
-      or (p_scope_type='branch' and coalesce(v.branch_id,m.branch_id)=p_scope_id)
-      or (p_scope_type='team' and v.team_id=p_scope_id)
-      or (p_scope_type='territory' and sp.territory_id=p_scope_id)
-      or (p_scope_type='user' and sp.user_id=p_scope_id)
-    )
-  group by p_scope_type,p_scope_id;
-
+  if p_scope_type is not null then
+    return query
+    select 'outlets.covered'::text,p_period_grain,p_period_start,p_period_end,
+           p_scope_type,p_scope_id,count(distinct v.outlet_id)::numeric,
+           jsonb_build_object('aggregation','distinct_count','window','selected_period'),
+           max(v.updated_at),now()
+    from public.smartteam_visits v
+    left join public.sales_profiles sp
+      on sp.id=v.sales_profile_id and sp.organization_id=v.organization_id
+    left join public.organization_memberships m
+      on m.id=sp.membership_id and m.organization_id=sp.organization_id
+    where v.organization_id=p_organization_id
+      and v.check_in_at is not null
+      and v.check_out_at is not null
+      and v.check_in_at >= (p_period_start::timestamp at time zone v_timezone)
+      and v.check_in_at < ((p_period_end+1)::timestamp at time zone v_timezone)
+      and (
+        (p_scope_type='tenant' and p_scope_id is null)
+        or (p_scope_type='branch' and coalesce(v.branch_id,m.branch_id)=p_scope_id)
+        or (p_scope_type='team' and v.team_id=p_scope_id)
+        or (p_scope_type='territory' and sp.territory_id=p_scope_id)
+        or (p_scope_type='user' and sp.user_id=p_scope_id)
+      );
+  end if;
 end;
 $function$;
 
