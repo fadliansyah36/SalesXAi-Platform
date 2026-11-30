@@ -11,7 +11,9 @@ export function usePortalRouteGuard(portal:PortalKey){
  const auth=useSalesXAuth();
  const redirecting=useRef(false);
  useEffect(()=>{
-  if(auth.status!=="authenticated"||auth.canAccessPortal(portal)||redirecting.current)return;
+  if(auth.status!=="authenticated"){redirecting.current=false;return;}
+  if(auth.canAccessPortal(portal)){redirecting.current=false;return;}
+  if(redirecting.current)return;
   redirecting.current=true;
   const memberships=(auth.context?.memberships??[]).filter(membership=>membership.status==="active");
   const priority:Record<string,number>={"/company":0,"/supervisor":1,"/distributor":2,"/principal":3,"/portal":4,"/customer":5};
@@ -28,11 +30,13 @@ export function usePortalRouteGuard(portal:PortalKey){
     .then(url=>window.location.replace(url))
     .catch(()=>{
      // Never fall back to a cross-origin portal URL without a one-time session ticket.
-     // Keeping the current origin prevents an unauthenticated portal-to-portal redirect loop.
+     // Reset the guard so an explicit auth/session refresh can retry without a redirect loop.
+     redirecting.current=false;
      window.dispatchEvent(new CustomEvent("salesx:portal-handoff-failed",{detail:{target,organizationId:targetMembership.membership.organization_id}}));
     });
   }else{
-   // No authorized destination: remain on the current origin instead of bouncing through public portals.
+   // No authorized destination (or a same-portal fallback): remain on this origin.
+   redirecting.current=false;
    window.dispatchEvent(new CustomEvent("salesx:portal-access-denied",{detail:{portal}}));
   }
  },[auth.status,auth.activeMembership,auth.context,auth.canAccessPortal,auth.createPortalHandoff,auth.setActiveOrganization,portal]);
