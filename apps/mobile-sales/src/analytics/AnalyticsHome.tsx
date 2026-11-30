@@ -1,10 +1,12 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {Linking,Pressable,View} from "react-native";
 import {createAnalyticsApi} from "@salesx-ai/api-client";
-import type {AnalyticsDashboardResponse,AnalyticsReportRun} from "@salesx-ai/api-contracts";
 import {NativeInline,NativeStack,NativeSurface,NativeText,useNativeTheme} from "@salesx-ai/design-system/native";
 
 type ScopeType="tenant"|"branch"|"team"|"territory"|"user";
+type AnalyticsApi=ReturnType<typeof createAnalyticsApi>;
+type AnalyticsDashboardResponse=Awaited<ReturnType<AnalyticsApi["dashboard"]>>;
+type AnalyticsReportRun=Awaited<ReturnType<AnalyticsApi["reports"]>>[number];
 type AuthProps={
  status:string;
  apiClient:any;
