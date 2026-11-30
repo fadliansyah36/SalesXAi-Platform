@@ -59,13 +59,11 @@ import {
   CUSTOMER_CONTRACT_PRICES,
   CUSTOMER_INITIAL_CART,
   CUSTOMER_INITIAL_ORDERS,
-  CUSTOMER_NOTIFICATIONS,
   INITIAL_PRODUCTS,
   INITIAL_PROMOTIONS,
   formatRupiah,
   type Product,
   type PromotionItem,
-  type NotificationItem,
   type CustomerCartItem,
   type CustomerOrderRecord,
   type CustomerContractPrice,
@@ -99,6 +97,7 @@ export type CustomerTabId =
 
 export function CustomerPortalApp() {
   const auth = useSalesXAuth();
+  const { notifications, markAllRead } = useTenantNotifications();
   usePortalRouteGuard("customer");
   const visiblePortalSwitchLinks = [
     {href:"/company",label:"Company",portal:"company"},
@@ -203,9 +202,6 @@ export function CustomerPortalApp() {
     useState<CustomerOrderRecord | null>(null);
 
   // More / Support / Profile / Workspace / Settings
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    CUSTOMER_NOTIFICATIONS
-  );
   const [notifPrefs, setNotifPrefs] = useState({
     orderUpdates: true,
     promoAlerts: true,
@@ -2489,7 +2485,7 @@ export function CustomerPortalApp() {
         open={notificationsOpen}
         notifications={notifications}
         onMarkRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          void markAllRead()
         }
         onClose={() => setNotificationsOpen(false)}
       />
