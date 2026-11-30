@@ -123,10 +123,12 @@ Implemented and committed to `main`:
 - Eleven tenant-scoped workflow/event/scheduler/approval/notification tables with RLS and dispatch indexes, plus transactional outbox producer triggers for Orders, SmartTeam Visits, SmartReward approvals/redemptions and Commerce order approvals.
 - API-only data access hardening; no direct client DML for workflow or notification domain records.
 - Permission catalog and role grants for workflow, schedule, approval and notification actions.
-- Private Realtime notification topic with authenticated-user and active-tenant membership policy.
+- Private Realtime notification topic with authenticated-user and active-tenant membership policy; internal outbox/inbox/delivery tables have explicit deny-all authenticated policies.
 - FastAPI notification inbox/read/preferences endpoints; workflow definition registry, run create/list/cancel, approval list/decision, scheduled job create/list/enable-disable endpoints.
 - Shared TypeScript contracts, typed API client methods and permission action matrix parity.
 - Expo Mobile Sales notification inbox component wired into the existing authenticated workspace.
 - Durable worker loop for outbox dispatch, event-triggered workflow runs, scheduled workflow/notification jobs, step progression, approval pause/resume, bounded retry and dead-letter state.
 
 Current Phase 09 status remains **IN_PROGRESS**. The API route action-matrix CI initially exposed three mismatched dependency IDs; those were corrected. Final API/static/portal CI for the latest commit is pending and must be checked before claiming validation. External email/push provider delivery and broad domain-event producer wiring are not yet complete. GitHub pushes triggered the existing Railway deployment pipeline automatically. At the time of this status update, the four portal services reported SUCCESS and the latest `salesx-api` deployment was QUEUED; API runtime health must be checked after that deployment settles. No separate Railway service or staging environment was created.
+
+- Supabase Security Advisor after Phase 09 migrations: **0 lints**; Health Advisor: **0 lints**. RLS enabled on **100/100** public base tables.
