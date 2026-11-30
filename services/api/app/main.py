@@ -40,9 +40,11 @@ async def lifespan(app: FastAPI):
         app.state.db_pool = pool
         analytics_task = asyncio.create_task(analytics_scheduler_loop(pool, settings), name='salesx-analytics-scheduler')
         workflow_task = asyncio.create_task(workflow_worker_loop(pool), name='salesx-workflow-worker')
+        app.state.workflow_worker_task = workflow_task
     try:
         yield
     finally:
+        app.state.workflow_worker_task = None
         if workflow_task is not None:
             workflow_task.cancel()
             try:
@@ -244,7 +246,10 @@ async def readyz(request: Request):
         raise APIError(
             503, "database_unavailable", "Supabase PostgreSQL readiness check failed."
         ) from exc
-    return {"status": "ready", "database": "connected", "source_commit": getenv("RAILWAY_GIT_COMMIT_SHA", "unknown")}
+    workflow_task = getattr(request.app.state, "workflow_worker_task", None)
+    if workflow_task is None or workflow_task.done():
+        raise APIError(503, "workflow_worker_not_ready", "The durable workflow worker is not running.")
+    return {"status": "ready", "database": "connected", "workflow_worker": "running", "source_commit": getenv("RAILWAY_GIT_COMMIT_SHA", "unknown")}
 
 
 app.include_router(auth.router, prefix="/api/v1")
