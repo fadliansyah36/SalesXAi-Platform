@@ -36,7 +36,7 @@ export function useTenantNotifications(){
         title:record.title,
         detail:record.body,
         timeAgo:timeAgo(record.created_at),
-        category:['system','security'].includes(record.category)?'Sistem':'Aktivitas',
+        category:['system','security'].includes(record.category)?'Sistem' as const:'Aktivitas' as const,
         read:Boolean(record.read_at),
       })));
       setError(null);
@@ -57,7 +57,7 @@ export function useTenantNotifications(){
     await api.markAllNotificationsRead();
     setNotifications(current=>current.map(item=>({...item,read:true})));
     setError(null);
-  },[api,notifications]);
+  },[api]);
 
   const markRead=useCallback(async(id:string)=>{
     if(!api)return;
