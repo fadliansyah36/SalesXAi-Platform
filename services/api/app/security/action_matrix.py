@@ -1113,6 +1113,7 @@ API_ACTION_MATRIX: tuple[ApiActionContract, ...] = (
     ApiActionContract("workflow.schedules.read","GET","/api/v1/organizations/{organization_id}/scheduled-jobs","workflow","schedules_read","scheduled_job","tenant_permission:schedule:read","schedule:read","tenant","tenant_permission_and_tenant_match"),
     ApiActionContract("workflow.schedules.manage","POST","/api/v1/organizations/{organization_id}/scheduled-jobs","workflow","schedules_manage","scheduled_job","tenant_permission:schedule:manage","schedule:manage","tenant","tenant_permission_and_tenant_match"),
     ApiActionContract("workflow.schedules.update","PATCH","/api/v1/organizations/{organization_id}/scheduled-jobs/{job_id}","workflow","schedules_update","scheduled_job","tenant_permission:schedule:manage","schedule:manage","tenant","tenant_permission_and_tenant_match"),
+    ApiActionContract("notification.inbox.mark_all_read","POST","/api/v1/organizations/{organization_id}/notifications/read-all","notifications","inbox_mark_all_read","notification","tenant_permission:notification:read","notification:read","tenant","tenant_membership_and_recipient_scope"),
 )
 
 
