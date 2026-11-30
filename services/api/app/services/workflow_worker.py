@@ -269,14 +269,14 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
         except Exception as exc:
             if step is not None:
                 await connection.execute(
-                    """update public.workflow_steps set status=case when attempt_count >= $2 then 'failed' else 'pending' end,
+                    """update public.workflow_steps set attempt_count=attempt_count+1,status=case when attempt_count+1 >= $2 then 'failed' else 'pending' end,
                        last_error_code='workflow_step_failed',last_error_message=$3,updated_at=now()
-                       where id=$1 and status='running'""",
+                       where id=$1 and status='pending'""",
                     step["id"],run["max_attempts"],str(exc)[:1000])
             await connection.execute(
                 """update public.workflow_runs set
-                     status=case when attempt_count>=max_attempts then 'dead_lettered' else 'retrying' end,
-                     available_at=now()+make_interval(secs=>least(power(2,attempt_count)::int,3600)),
+                     attempt_count=attempt_count+1,status=case when attempt_count+1>=max_attempts then 'dead_lettered' else 'retrying' end,
+                     available_at=now()+make_interval(secs=>least(power(2,attempt_count+1)::int,3600)),
                      last_error_code='workflow_step_failed',last_error_message=$2,updated_at=now()
                    where id=$1""",run["id"],str(exc)[:1000])
             logger.exception("workflow_step_failed",extra={"run_id":str(run["id"]),"step_key":step["step_key"] if 'step' in locals() else None})
