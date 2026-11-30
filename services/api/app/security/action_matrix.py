@@ -1107,6 +1107,12 @@ API_ACTION_MATRIX: tuple[ApiActionContract, ...] = (
     ApiActionContract("workflow.runs.cancel","POST","/api/v1/organizations/{organization_id}/workflow-runs/{run_id}/cancel","workflow","runs_cancel","workflow_run","tenant_permission:workflow:manage","workflow:manage","tenant","tenant_permission_and_actor_owner"),
     ApiActionContract("workflow.approvals.read","GET","/api/v1/organizations/{organization_id}/approvals","workflow","approvals_read","approval_record","tenant_permission:approval:read","approval:read","tenant","tenant_membership_and_participant_scope"),
     ApiActionContract("workflow.approvals.decide","POST","/api/v1/organizations/{organization_id}/approvals/{approval_id}/decision","workflow","approvals_decide","approval_record","tenant_permission:approval:decide","approval:decide","tenant","tenant_permission_and_assignee_scope"),
+
+    ApiActionContract("workflow.definitions.manage","POST","/api/v1/organizations/{organization_id}/workflows","workflow","definitions_manage","workflow_definition","tenant_permission:workflow:manage","workflow:manage","tenant","tenant_permission_and_tenant_match"),
+    ApiActionContract("workflow.definitions.status","PATCH","/api/v1/organizations/{organization_id}/workflows/{workflow_id}/status","workflow","definitions_status","workflow_definition","tenant_permission:workflow:manage","workflow:manage","tenant","tenant_permission_and_tenant_match"),
+    ApiActionContract("workflow.schedules.read","GET","/api/v1/organizations/{organization_id}/scheduled-jobs","workflow","schedules_read","scheduled_job","tenant_permission:schedule:read","schedule:read","tenant","tenant_permission_and_tenant_match"),
+    ApiActionContract("workflow.schedules.manage","POST","/api/v1/organizations/{organization_id}/scheduled-jobs","workflow","schedules_manage","scheduled_job","tenant_permission:schedule:manage","schedule:manage","tenant","tenant_permission_and_tenant_match"),
+    ApiActionContract("workflow.schedules.update","PATCH","/api/v1/organizations/{organization_id}/scheduled-jobs/{job_id}","workflow","schedules_update","scheduled_job","tenant_permission:schedule:manage","schedule:manage","tenant","tenant_permission_and_tenant_match"),
 )
 
 
