@@ -21,11 +21,11 @@ export function getSalesXPortalUrl(portal:SalesXPortal):string{
 export function getSalesXPortalUrlForPath(path:string):string{
  const normalized=path.replace(/\/$/,"")||"/";
  if(normalized==="/portal"||normalized.startsWith("/portal/"))return website()+normalized;
- if(normalized.startsWith("/sales"))return getSalesXPortalUrl("sales");
+ if(normalized==="/sales"||normalized.startsWith("/sales/"))return website()+normalized;
  if(normalized==="/customer")return getSalesXPortalUrl("customer");
- if(normalized.startsWith("/customer/"))return customer()+normalized;
+ if(normalized.startsWith("/customer/"))return customer()+normalized.slice("/customer".length);
  if(normalized==="/company")return getSalesXPortalUrl("company");
- if(normalized.startsWith("/company/"))return company()+normalized;
+ if(normalized.startsWith("/company/"))return company()+normalized.slice("/company".length);
  if(normalized==="/distributor/portal"||normalized.startsWith("/distributor/portal/"))return company()+"/distributor"+normalized.slice("/distributor/portal".length);
  if(normalized==="/principal/portal"||normalized.startsWith("/principal/portal/"))return company()+"/principal"+normalized.slice("/principal/portal".length);
  if(normalized==="/supervisor/portal"||normalized.startsWith("/supervisor/portal/"))return company()+"/supervisor"+normalized.slice("/supervisor/portal".length);
