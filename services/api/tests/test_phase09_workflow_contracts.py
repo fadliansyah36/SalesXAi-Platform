@@ -46,7 +46,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         self.assertIn("public.event_outbox",sql)
 
     def test_internal_outbox_and_delivery_tables_are_explicitly_denied(self):
-        sql=(MIGRATIONS/"20261130131100_p09_explicit_internal_table_deny_policies.sql").read_text().lower()
+        sql=(MIGRATIONS/"20261130131017_p09_explicit_internal_table_deny_policies.sql").read_text().lower()
         for table in ("event_outbox","event_inbox","notification_deliveries"):
             self.assertIn(f"on public.{table} for all to authenticated using (false)",sql)
 
