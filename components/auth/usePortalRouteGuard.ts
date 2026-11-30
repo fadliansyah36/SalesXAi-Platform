@@ -24,7 +24,7 @@ export function usePortalRouteGuard(portal:PortalKey){
     .sort((a,b)=>(priority[a.destination]??99)-(priority[b.destination]??99))[0]??null;
   const destination=targetMembership?.destination??null;
   const target=destination?getSalesXPortalKeyForPath(destination):null;
-  if(target&&targetMembership){
+  if(target&&targetMembership&&target!==portal){
    auth.setActiveOrganization(targetMembership.membership.organization_id);
    void auth.createPortalHandoff(target,targetMembership.membership.organization_id)
     .then(url=>window.location.replace(url))
