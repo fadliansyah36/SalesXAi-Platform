@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useTenantNotifications } from '@/components/notifications/useTenantNotifications';
 import { usePortalRouteGuard } from '@/components/auth/usePortalRouteGuard';
 import { AnalyticsWorkspace } from '@/components/analytics/AnalyticsWorkspace';
 import Link from 'next/link';
@@ -53,9 +54,7 @@ import { SmartRewardWorkspace } from '@/components/smart-reward/SmartRewardWorks
 import { PortalSignupAction } from '@/components/auth/PortalSignupAction';
 import {
   formatRupiah,
-  INITIAL_NOTIFICATIONS,
   INITIAL_OUTLETS,
-  type NotificationItem,
   type Outlet,
 } from '@/lib/salesx-data';
 import {
@@ -117,6 +116,7 @@ export type PrincipalTab =
 
 export function PrincipalPortalApp() {
   const auth = useSalesXAuth();
+  const { notifications, markAllRead } = useTenantNotifications();
   usePortalRouteGuard("principal");
   const { theme, toggleTheme } = useTheme();
 
@@ -158,9 +158,6 @@ export function PrincipalPortalApp() {
   );
   const [distOrders, setDistOrders] = useState<PrincipalDistributorOrder[]>(
     INITIAL_PRINCIPAL_ORDERS
-  );
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS
   );
   const [principalProfile, setPrincipalProfile] = useState({
     companyName: PRINCIPAL_PROFILE.companyName,
@@ -2175,7 +2172,7 @@ export function PrincipalPortalApp() {
         onClose={() => setNotificationsOpen(false)}
         notifications={notifications}
         onMarkAllRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          void markAllRead()
         }
       />
       <PluginActivationModal
