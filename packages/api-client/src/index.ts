@@ -911,3 +911,19 @@ export function createAnalyticsApi(client:SalesXApiClient,organizationId:string)
    ),
  };
 }
+
+export function createWorkflowApi(client:SalesXApiClient,organizationId:string){
+ const base="/api/v1/organizations/"+encodeURIComponent(organizationId);
+ return {
+  notifications:(unreadOnly=false,limit=50)=>client.request<import("@salesx-ai/api-contracts").NotificationRecord[]>(base+"/notifications?unread_only="+String(unreadOnly)+"&limit="+String(limit)),
+  markNotificationRead:(id:string)=>client.request<{id:string;read_at:string}>(base+"/notifications/"+encodeURIComponent(id)+"/read",{method:"PATCH"}),
+  notificationPreferences:()=>client.request<import("@salesx-ai/api-contracts").NotificationPreference[]>(base+"/notification-preferences"),
+  saveNotificationPreference:(payload:import("@salesx-ai/api-contracts").NotificationPreferenceWrite)=>client.request<import("@salesx-ai/api-contracts").NotificationPreference>(base+"/notification-preferences",{method:"PUT",body:JSON.stringify(payload)}),
+  workflows:()=>client.request<import("@salesx-ai/api-contracts").WorkflowDefinitionSummary[]>(base+"/workflows"),
+  workflowRuns:()=>client.request<import("@salesx-ai/api-contracts").WorkflowRunSummary[]>(base+"/workflow-runs"),
+  startWorkflow:(workflowId:string,payload:import("@salesx-ai/api-contracts").WorkflowRunCreate)=>client.request<Record<string,unknown>>(base+"/workflows/"+encodeURIComponent(workflowId)+"/runs",{method:"POST",body:JSON.stringify(payload)}),
+  cancelWorkflowRun:(runId:string)=>client.request<Record<string,unknown>>(base+"/workflow-runs/"+encodeURIComponent(runId)+"/cancel",{method:"POST"}),
+  approvals:()=>client.request<import("@salesx-ai/api-contracts").ApprovalRecord[]>(base+"/approvals"),
+  decideApproval:(approvalId:string,decision:"approved"|"rejected",note?:string)=>client.request<Record<string,unknown>>(base+"/approvals/"+encodeURIComponent(approvalId)+"/decision",{method:"POST",body:JSON.stringify({decision,note})}),
+ };
+}
