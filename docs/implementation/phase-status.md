@@ -52,3 +52,10 @@
 - Grants `analytics:reports:read` and `analytics:reports:manage` to `sales_rep`, enabling the already integrated Expo and Web export/history controls for a salesperson's own scope. Existing API scope checks and report list/download ownership checks remain mandatory; this does not grant tenant-wide reporting to a salesperson.
 - Live SQL permission check confirms `sales_rep` has `analytics:dashboard:read`, `analytics:reports:read` and `analytics:reports:manage`.
 - Current migration totals: **120 total; 27 Phase 08**. Phase 08 remains **IN_PROGRESS** because no actual tenant or Auth user exists in the bound project, so authenticated end-to-end report creation, worker upload, signed download and scheduled refresh cannot be exercised against live tenant data.
+
+
+## Phase 03 final closure — historical execution record
+
+Decision: Phase 03 — COMPLETED.
+
+The canonical Master Data implementation was closed before Phase 04 began. Next phase recorded by the execution plan: Phase 04 — SmartTeam: Visit, Attendance & Sales Operations. This historical closure record is retained while Phase 08 is the active phase.
