@@ -91,3 +91,28 @@ The canonical Master Data implementation was closed before Phase 04 began. Next 
 - Live Supabase project `eyofuiyxalbehbqoaeny`: **121 applied migrations; 28 Phase 08 migrations; latest 20261130123408**. RLS remains enabled on 89/89 public tables. `analytics-private` remains private with CSV/size constraints. Current live business counts remain zero; rollback-only fixtures left no organization, Auth user, snapshot, report, export or schedule rows.
 - **Phase 08 status: IN_PROGRESS (implementation code/migrations/CI/deployment are in place; live tenant lifecycle evidence is still absent).** Remaining evidence boundary is specifically authenticated report creation → async export → private Storage artifact → short-lived signed download, plus a real due schedule execution/retry against a provisioned tenant. No persistent mock or synthetic tenant was created to manufacture that evidence.
 - Next phase per `AGENTS.md`, ADR-005 and Engineering Execution Master Plan v1.0: **Phase 09 — Workflow, Scheduling & Notification Foundation**. It remains locked behind Phase 08 closure; Phase 09 implementation has not started.
+
+
+## Phase 08 closure decision — 2026-11-30
+
+**Status: IMPLEMENTED — CLOSED BY EXECUTION-POLICY DECISION.**
+
+The user explicitly waived real-world testing as a prerequisite. This is consistent with root `AGENTS.md` and Engineering Execution Master Plan v1.0, which prohibit staging, field testing, UAT and Product Owner Acceptance gates. Phase 08 is therefore closed on implementation evidence: 28 phase migrations applied to Supabase project `eyofuiyxalbehbqoaeny`, RLS/security controls, FastAPI analytics/report APIs, Web and Expo consumers, private export lifecycle code, scheduler/worker implementation, and successful static/contract/build/migration-replay CI already recorded above.
+
+This closure does **not** claim field-proven analytics accuracy, a populated-tenant export/download execution, or a live scheduled tenant run. No synthetic persistent tenant/user/business data was created. Those are explicitly not phase gates under the user's execution instruction. Existing implementation limitations and deployment credential dependencies remain documented rather than represented as field evidence.
+
+## Phase 09 — Workflow, Scheduling & Notification Foundation
+
+**Status: IN_PROGRESS — implementation started after Phase 08 closure.**
+
+Canonical scope from root `AGENTS.md`, ADR-005 and Engineering Execution Master Plan v1.0:
+- Versioned event envelope, transactional outbox and idempotent consumers.
+- Workflow definitions, durable runs and step lifecycle.
+- Scheduled job registry and durable dispatch.
+- Approval records and decision lifecycle.
+- Tenant/user notification preferences and in-app notification inbox.
+- Retry/backoff, timeout, cancellation and dead-letter handling.
+- Worker health/observability and private, tenant-scoped Realtime delivery.
+- Supabase migrations, RLS/grants/indexes, FastAPI APIs, shared contracts, existing Web and Expo notification consumers.
+
+No new database, staging environment, fake business data, AI orchestration or Telegram integration is introduced. Existing FastAPI + the bound Supabase project remain the only business backend/data platform; existing UI and canonical design tokens are preserved.
