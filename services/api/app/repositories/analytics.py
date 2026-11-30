@@ -15,21 +15,63 @@ class AnalyticsRepository:
 
     async def list_scopes(self, connection: asyncpg.Connection, organization_id: UUID, user_id: UUID):
         return await connection.fetch(
-            """select distinct
-                      case when r.key='sales_rep' then 'user'
-                           when ura.scope_type='organization' then 'tenant'
-                           else ura.scope_type end scope_type,
-                      case when r.key='sales_rep' then m.user_id
-                           when ura.scope_type='organization' then m.organization_id
-                           else ura.scope_id end scope_id
-               from public.organization_memberships m
-               join public.user_role_assignments ura on ura.membership_id=m.id
-               join public.roles r on r.id=ura.role_id
-               join public.role_permissions rp on rp.role_id=ura.role_id
-               where m.organization_id=$1 and m.user_id=$2 and m.status='active'
-                 and ura.revoked_at is null and ura.starts_at<=now()
-                 and (ura.expires_at is null or ura.expires_at>now())
-                 and rp.permission_key='analytics:dashboard:read'""",
+            """with assignments as (
+                 select m.organization_id,m.user_id,m.branch_id,ura.scope_type,ura.scope_id,r.key
+                 from public.organization_memberships m
+                 join public.user_role_assignments ura on ura.membership_id=m.id
+                 join public.roles r on r.id=ura.role_id
+                 join public.role_permissions rp on rp.role_id=ura.role_id
+                 where m.organization_id=$1 and m.user_id=$2 and m.status='active'
+                   and ura.revoked_at is null and ura.starts_at<=now()
+                   and (ura.expires_at is null or ura.expires_at>now())
+                   and rp.permission_key='analytics:dashboard:read'
+               ), allowed_scopes as (
+                 select distinct
+                   case when a.key='sales_rep' then 'user'
+                        when a.scope_type='organization' then 'tenant'
+                        else a.scope_type end scope_type,
+                   case when a.key='sales_rep' then a.user_id
+                        when a.scope_type='organization' then a.organization_id
+                        else a.scope_id end scope_id
+                 from assignments a
+                 union
+                 select 'branch'::text,b.id
+                 from public.branches b join assignments a on a.organization_id=b.organization_id
+                 where (a.scope_type in ('tenant','organization') and a.scope_id=a.organization_id)
+                    or (a.scope_type='branch' and a.key='supervisor' and a.scope_id=b.id)
+                 union
+                 select 'team'::text,t.id
+                 from public.teams t join assignments a on a.organization_id=t.organization_id
+                 where (a.scope_type in ('tenant','organization') and a.scope_id=a.organization_id)
+                    or (a.scope_type='branch' and a.key='supervisor' and t.branch_id=a.scope_id)
+                    or (a.scope_type='team' and t.id=a.scope_id)
+                 union
+                 select 'territory'::text,tr.id
+                 from public.territories tr join assignments a on a.organization_id=tr.organization_id
+                 where (a.scope_type in ('tenant','organization') and a.scope_id=a.organization_id)
+                    or (a.scope_type='branch' and a.key='supervisor' and tr.branch_id=a.scope_id)
+                    or (a.scope_type='territory' and tr.id=a.scope_id)
+                 union
+                 select 'user'::text,sp.user_id
+                 from public.sales_profiles sp
+                 left join public.organization_memberships sm
+                   on sm.id=sp.membership_id and sm.organization_id=sp.organization_id
+                 left join public.teams t on t.id=sp.team_id and t.organization_id=sp.organization_id
+                 left join public.territories tr on tr.id=sp.territory_id and tr.organization_id=sp.organization_id
+                 join assignments a on a.organization_id=sp.organization_id
+                 where sp.status='active' and sp.effective_from<=current_date
+                   and (sp.effective_until is null or sp.effective_until>=current_date)
+                   and (
+                     (a.scope_type in ('tenant','organization') and a.scope_id=a.organization_id)
+                     or (a.scope_type='branch' and a.key='supervisor'
+                         and coalesce(sm.branch_id,t.branch_id,tr.branch_id)=a.scope_id)
+                     or (a.scope_type='team' and sp.team_id=a.scope_id)
+                     or (a.scope_type='territory' and sp.territory_id=a.scope_id)
+                   )
+               )
+               select distinct scope_type,scope_id from allowed_scopes
+               where scope_type='tenant' or scope_id is not null
+               order by scope_type,scope_id""",
             organization_id,user_id,
         )
 
@@ -74,19 +116,41 @@ class AnalyticsRepository:
                 organization_id,user_id,permission,
             ))
         return bool(await connection.fetchval(
-            """select exists(select 1 from public.organization_memberships m
-               join public.user_role_assignments ura on ura.membership_id=m.id
-               join public.roles r on r.id=ura.role_id
-               join public.role_permissions rp on rp.role_id=ura.role_id
-               where m.organization_id=$1 and m.user_id=$2 and m.status='active'
-                 and ura.revoked_at is null and ura.starts_at<=now()
-                 and (ura.expires_at is null or ura.expires_at>now())
-                 and rp.permission_key=$5 and (
-                   (ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
-                   or (ura.scope_type=$3 and ura.scope_id=$4 and ($3<>'branch' or r.key='supervisor'))
-                 ))""",
+            """select exists(
+                 select 1 from public.organization_memberships m
+                 join public.user_role_assignments ura on ura.membership_id=m.id
+                 join public.roles r on r.id=ura.role_id
+                 join public.role_permissions rp on rp.role_id=ura.role_id
+                 where m.organization_id=$1 and m.user_id=$2 and m.status='active'
+                   and ura.revoked_at is null and ura.starts_at<=now()
+                   and (ura.expires_at is null or ura.expires_at>now())
+                   and rp.permission_key=$5
+                   and (
+                     (ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+                     or (ura.scope_type=$3 and ura.scope_id=$4 and ($3<>'branch' or r.key='supervisor'))
+                     or (ura.scope_type='branch' and r.key='supervisor' and (
+                       ($3='team' and exists(select 1 from public.teams t
+                         where t.id=$4 and t.organization_id=$1 and t.branch_id=ura.scope_id))
+                       or ($3='territory' and exists(select 1 from public.territories tr
+                         where tr.id=$4 and tr.organization_id=$1 and tr.branch_id=ura.scope_id))
+                       or ($3='user' and exists(select 1 from public.sales_profiles sp
+                         left join public.organization_memberships sm
+                           on sm.id=sp.membership_id and sm.organization_id=sp.organization_id
+                         left join public.teams t on t.id=sp.team_id and t.organization_id=sp.organization_id
+                         left join public.territories tr on tr.id=sp.territory_id and tr.organization_id=sp.organization_id
+                         where sp.organization_id=$1 and sp.user_id=$4
+                           and coalesce(sm.branch_id,t.branch_id,tr.branch_id)=ura.scope_id))
+                     ))
+                     or (ura.scope_type='team' and $3='user' and exists(
+                       select 1 from public.sales_profiles sp
+                       where sp.organization_id=$1 and sp.user_id=$4 and sp.team_id=ura.scope_id))
+                     or (ura.scope_type='territory' and $3='user' and exists(
+                       select 1 from public.sales_profiles sp
+                       where sp.organization_id=$1 and sp.user_id=$4 and sp.territory_id=ura.scope_id))
+                   )
+               )""",
             organization_id,user_id,scope_type,scope_id,permission,
-        ))
+        )
 
     async def list_reports(self,connection,organization_id,user_id,limit):
         return await connection.fetch(
