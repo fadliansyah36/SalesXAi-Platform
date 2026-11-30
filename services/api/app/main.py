@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.db import create_database_pool
 from app.errors import APIError, api_error_handler
-from app.routers import admin, audit, auth, master_data, organizations, security, smart_team, smart_order, smart_reward, location, maps, shipping_webhooks, analytics
+from app.routers import admin, audit, auth, master_data, organizations, security, smart_team, smart_order, smart_reward, location, maps, shipping_webhooks, analytics, workflow
 from app.security.jwt import SupabaseJWTVerifier
 from app.services.supabase_auth import SupabaseAuthService
 from app.services.invitation_email import SMTPInvitationDelivery
@@ -248,6 +248,7 @@ app.include_router(smart_reward.router, prefix="/api/v1")
 app.include_router(location.router, prefix="/api/v1")
 app.include_router(maps.router, prefix="/api/v1")
 app.include_router(analytics.router, prefix="/api/v1")
+app.include_router(workflow.router, prefix="/api/v1")
 app.include_router(audit.router, prefix="/api/v1")
 app.include_router(security.router, prefix="/api/v1")
 app.include_router(shipping_webhooks.router)
