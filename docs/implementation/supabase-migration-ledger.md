@@ -79,7 +79,7 @@ The connected Supabase project was re-queried after the final applied migration.
 
 - Live project: **121 applied migrations**, latest **20261130123408**, PostgreSQL 17.12, `ACTIVE_HEALTHY`.
 - Phase 08 migrations: **28 applied**, all versioned files are present under `supabase/migrations/` with filenames matching the live migration versions.
-- Public base tables: **89/89 have RLS enabled**. Security Advisor: **0 lints**. Performance Advisor: **0 unindexed-FK lints**; 273 unused-index notices are informational and expected while there are no organizations/users.
+- Public base tables: **89/89 have RLS enabled**. Security Advisor: **0 lints**. Performance Advisor: **0 unindexed-FK lints**; 261 informational unused-index notices are informational and expected while there are no organizations/users.
 - Analytics private Storage bucket `analytics-private` is confirmed `public=false`, 50 MiB maximum, CSV MIME types only.
 - Live data state: **0 organizations, 0 Auth users, 0 scheduled jobs, 0 job executions, 0 report runs, 0 report exports**. No fixture or mock business data was inserted.
 - Portal handoff table is RLS-enabled with explicit deny policies for `anon` and `authenticated`; only service role can operate it. Actor and organization are non-null and actor is FK-bound to `auth.users`.
@@ -136,3 +136,10 @@ The connected Supabase project was re-queried after the final applied migration.
 - Applied `20261130123408_p08_analytics_hierarchy_scope_access.sql`: canonical period metrics now authorize tenant-wide access, branch-supervisor descendants (teams, territories and assigned salespeople), team-to-salesperson and territory-to-salesperson scopes. Branch supervisors cannot access a team outside their branch. Outlet coverage resolves branch/team hierarchy through visit, membership, team and territory assignments.
 - Rollback-only hierarchy validation created a temporary organization, supervisor and sales rep, branch, team, territory and snapshots; the function returned the expected KPI values for branch/team/territory/user (10/4/3/2). A separate cross-branch supervisor attempt was denied with SQLSTATE 42501. All fixtures were rolled back; live counts remain zero.
 - Selected-period calculation validation returned orders.count=5 (2+3 daily values), inventory.available=15 (latest of 20 and 15), and outlets.covered=2 distinct outlets across 3 completed visits. All test data was transaction-only and rolled back.
+
+
+## Post-migration advisor snapshot — 2026-11-30
+
+- Supabase Security Advisor: **0 lints**.
+- Supabase Health Advisor: **0 lints**.
+- Supabase Performance Advisor: **261 informational unused-index notices**. These are not treated as permission to drop indexes while the project has no tenant workload; review after representative production usage.
