@@ -255,3 +255,13 @@ async def set_scheduled_job_enabled(connection:asyncpg.Connection,organization_i
            where id=$1 and organization_id=$2 returning id,enabled,updated_at""",job_id,organization_id,enabled)
     if row is None: raise APIError(404,"scheduled_job_not_found","Scheduled job was not found.")
     return dict(row)
+
+
+async def mark_all_notifications_read(connection:asyncpg.Connection,organization_id:UUID,user_id:UUID)->dict[str,int]:
+    row=await connection.fetchrow(
+        """with updated as (
+             update public.notifications set read_at=coalesce(read_at,now())
+             where organization_id=$1 and recipient_user_id=$2 and archived_at is null and read_at is null
+             returning id
+           ) select count(*)::int as updated_count from updated""",organization_id,user_id)
+    return {"updated_count":row["updated_count"]}
