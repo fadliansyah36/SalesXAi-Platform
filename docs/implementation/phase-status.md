@@ -120,7 +120,7 @@ No new database, staging environment, fake business data, AI orchestration or Te
 ### Phase 09 implementation progress — 2026-11-30
 
 Implemented and committed to `main`:
-- Eleven tenant-scoped workflow/event/scheduler/approval/notification tables with RLS and dispatch indexes.
+- Eleven tenant-scoped workflow/event/scheduler/approval/notification tables with RLS and dispatch indexes, plus transactional outbox producer triggers for Orders, SmartTeam Visits, SmartReward approvals/redemptions and Commerce order approvals.
 - API-only data access hardening; no direct client DML for workflow or notification domain records.
 - Permission catalog and role grants for workflow, schedule, approval and notification actions.
 - Private Realtime notification topic with authenticated-user and active-tenant membership policy.
