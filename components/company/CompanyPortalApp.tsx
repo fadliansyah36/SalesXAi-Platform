@@ -62,7 +62,6 @@ import {
   INITIAL_COMPANY_ORDERS,
   INITIAL_PROMOTIONS,
   INITIAL_COMPANY_INTEGRATIONS,
-  INITIAL_NOTIFICATIONS,
   INITIAL_COMPANY_ATTENDANCE,
   INITIAL_GPS_AUDIT_LOGS,
   formatRupiah,
@@ -75,7 +74,6 @@ import {
   type CompanyAttendanceItem,
   type PromotionItem,
   type CompanyIntegrationSetting,
-  type NotificationItem,
   type VisitItem,
 } from '@/lib/salesx-data';
 import {
@@ -208,6 +206,7 @@ const LEGACY_SMARTTEAM_UI_ENABLED = false;
 
 export function CompanyPortalApp() {
   const auth = useSalesXAuth();
+  const { notifications, markAllRead } = useTenantNotifications();
   usePortalRouteGuard("company");
   const visiblePortalSwitchLinks = [
     {href:"/portal",label:"Sales Portal",portal:"sales"},
@@ -256,9 +255,6 @@ export function CompanyPortalApp() {
   const [integrations, setIntegrations] = useState<
     CompanyIntegrationSetting[]
   >(INITIAL_COMPANY_INTEGRATIONS);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(
-    INITIAL_NOTIFICATIONS
-  );
   const [masterDataLoading, setMasterDataLoading] = useState(false);
   const [masterDataError, setMasterDataError] = useState<string | null>(null);
   const [masterDataRevision, setMasterDataRevision] = useState(0);
@@ -3333,7 +3329,7 @@ export function CompanyPortalApp() {
         open={notificationsOpen}
         notifications={notifications}
         onMarkAllRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+          void markAllRead()
         }
         onClose={() => setNotificationsOpen(false)}
       />
