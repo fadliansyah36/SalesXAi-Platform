@@ -109,7 +109,7 @@ async def create_workflow_run(connection: asyncpg.Connection, organization_id: U
             await connection.execute(
                 """insert into public.workflow_steps(run_id,organization_id,step_key,step_order,step_type,input)
                    values($1,$2,$3,$4,$5,$6::jsonb)""",
-                row["id"],organization_id,step["key"],index,step["type"],json.dumps(step.get("input",{})))
+                row["id"],organization_id,step["key"],index,step["type"],json.dumps(step))
         return {**dict(row),"deduplicated":False}
 
 
