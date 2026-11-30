@@ -8,12 +8,12 @@
 
 ## Live ledger reconciliation
 
-- Total applied migrations: **125**
-- Latest applied version: **20261130130659**
+- Total applied migrations: **126**
+- Latest applied version: **20261130130823**
 - Phase 06 applied migrations: **19**
 - Phase 07 applied migrations: **7**
 - Phase 08 applied migrations: **28**
-- Phase 09 applied migrations: **4**
+- Phase 09 applied migrations: **5**
 - Public base tables: **100**
 - Public tables with RLS enabled: **100**
 - Security Advisor: **0 lints**
@@ -154,7 +154,8 @@ The connected Supabase project was re-queried after the final applied migration.
 | 20261130125607 | p09_api_only_notification_access |
 | 20261130130001 | p09_private_notification_realtime |
 | 20261130130659 | p09_domain_event_outbox_producers |
+| 20261130130823 | p09_domain_event_trigger_return_safety |
 
-The four migrations create the versioned event outbox/inbox, workflow definitions/runs/steps, durable scheduled jobs/executions, approval records, notification preferences/inbox/delivery receipts and the corresponding dispatch indexes. A fourth migration attaches transactional outbox producers to Orders, SmartTeam Visits, SmartReward approvals/redemptions and Commerce order approvals. RLS is enabled on all eleven new public tables. Authenticated clients have no direct DML grant for workflow or notification business data; FastAPI and the trusted worker use the service role. Notification inbox visibility is recipient- and active-membership-scoped. Private Broadcast topic policy binds the notification topic to both the authenticated user ID and active tenant membership.
+The five migrations create the versioned event outbox/inbox, workflow definitions/runs/steps, durable scheduled jobs/executions, approval records, notification preferences/inbox/delivery receipts and the corresponding dispatch indexes. A fourth migration attaches transactional outbox producers to Orders, SmartTeam Visits, SmartReward approvals/redemptions and Commerce order approvals, followed by explicit trigger-return handling hardening. RLS is enabled on all eleven new public tables. Authenticated clients have no direct DML grant for workflow or notification business data; FastAPI and the trusted worker use the service role. Notification inbox visibility is recipient- and active-membership-scoped. Private Broadcast topic policy binds the notification topic to both the authenticated user ID and active tenant membership.
 
 Live Supabase catalog reconciliation on 2026-11-30 confirms all eleven Phase 09 tables exist and RLS is enabled on **100/100 public base tables**. Phase 09 implementation remains in progress; schema application is not evidence that workflow run execution, scheduled dispatch, or external email/push delivery has completed.
