@@ -1,0 +1,62 @@
+from pathlib import Path
+import unittest
+
+from app.main import app
+from app.security.action_matrix import validate_api_action_matrix
+
+
+ROOT=Path(__file__).resolve().parents[3]
+MIGRATIONS=ROOT/"supabase"/"migrations"
+
+
+class Phase09WorkflowContractTests(unittest.TestCase):
+    def test_phase09_migrations_are_present_in_applied_order(self):
+        expected=[
+            "20261130125537_p09_workflow_scheduling_notification_foundation.sql",
+            "20261130125607_p09_api_only_notification_access.sql",
+            "20261130130001_p09_private_notification_realtime.sql",
+        ]
+        for filename in expected:
+            self.assertTrue((MIGRATIONS/filename).is_file(),filename)
+
+    def test_phase09_schema_is_tenant_scoped_and_rls_enabled(self):
+        sql=(MIGRATIONS/expected_file()).read_text()
+        for table in (
+            "event_outbox","event_inbox","workflow_definitions","workflow_runs","workflow_steps",
+            "scheduled_jobs","scheduled_job_executions","approval_records","notification_preferences",
+            "notifications","notification_deliveries",
+        ):
+            self.assertIn(f"public.{table}",sql)
+        self.assertIn("enable row level security",sql.lower())
+        self.assertIn("for update skip locked",sql.lower())
+
+    def test_notification_client_access_is_fastapi_only(self):
+        sql=(MIGRATIONS/"20261130125607_p09_api_only_notification_access.sql").read_text().lower()
+        self.assertIn("revoke all on public.notifications",sql)
+        self.assertIn("from anon,authenticated",sql)
+        self.assertIn("grant all on public.notifications",sql)
+        self.assertIn("to service_role",sql)
+
+    def test_private_notification_realtime_is_recipient_bound(self):
+        sql=(MIGRATIONS/"20261130130001_p09_private_notification_realtime.sql").read_text().lower()
+        self.assertIn("realtime.send",sql)
+        self.assertIn("split_part(realtime.topic(),':',4)",sql)
+        self.assertIn("m.user_id=(select auth.uid())",sql)
+        self.assertIn("m.status='active'",sql)
+
+    def test_every_registered_api_route_has_one_action_contract(self):
+        validate_api_action_matrix(app.routes)
+
+    def test_workflow_worker_uses_registered_actions_only(self):
+        source=(ROOT/"services"/"api"/"app"/"services"/"workflow_worker.py").read_text()
+        self.assertIn('action!="notification.create"',source)
+        self.assertIn("for update skip locked",source.lower())
+        self.assertIn("pg_try_advisory_lock",source)
+
+
+def expected_file():
+    return "20261130125537_p09_workflow_scheduling_notification_foundation.sql"
+
+
+if __name__=="__main__":
+    unittest.main()
