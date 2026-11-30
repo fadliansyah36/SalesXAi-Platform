@@ -168,14 +168,34 @@ class AnalyticsRepository:
                where r.organization_id=$1 and exists (
                    select 1 from public.organization_memberships m
                    join public.user_role_assignments ura on ura.membership_id=m.id
+                   join public.roles role on role.id=ura.role_id
                    join public.role_permissions rp on rp.role_id=ura.role_id
                    where m.organization_id=r.organization_id and m.user_id=$2 and m.status='active'
                      and ura.revoked_at is null and ura.starts_at<=now()
                      and (ura.expires_at is null or ura.expires_at>now())
                      and rp.permission_key='analytics:reports:read'
-                     and ((ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
-                       or (ura.scope_type=r.scope_type and ura.scope_id=r.scope_id)
-                       or (r.scope_type='user' and r.scope_id=$2))
+                     and (
+                       (ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+                       or (ura.scope_type=r.scope_type and ura.scope_id=r.scope_id
+                           and (r.scope_type<>'branch' or role.key='supervisor'))
+                       or (ura.scope_type='branch' and role.key='supervisor' and (
+                         (r.scope_type='team' and exists(select 1 from public.teams t
+                           where t.id=r.scope_id and t.organization_id=r.organization_id and t.branch_id=ura.scope_id))
+                         or (r.scope_type='territory' and exists(select 1 from public.territories tr
+                           where tr.id=r.scope_id and tr.organization_id=r.organization_id and tr.branch_id=ura.scope_id))
+                         or (r.scope_type='user' and exists(select 1 from public.sales_profiles sp
+                           left join public.organization_memberships sm on sm.id=sp.membership_id and sm.organization_id=sp.organization_id
+                           left join public.teams t on t.id=sp.team_id and t.organization_id=sp.organization_id
+                           left join public.territories tr on tr.id=sp.territory_id and tr.organization_id=sp.organization_id
+                           where sp.organization_id=r.organization_id and sp.user_id=r.scope_id
+                             and coalesce(sm.branch_id,t.branch_id,tr.branch_id)=ura.scope_id))
+                       ))
+                       or (ura.scope_type='team' and r.scope_type='user' and exists(select 1 from public.sales_profiles sp
+                         where sp.organization_id=r.organization_id and sp.user_id=r.scope_id and sp.team_id=ura.scope_id))
+                       or (ura.scope_type='territory' and r.scope_type='user' and exists(select 1 from public.sales_profiles sp
+                         where sp.organization_id=r.organization_id and sp.user_id=r.scope_id and sp.territory_id=ura.scope_id))
+                       or (r.scope_type='user' and r.scope_id=$2)
+                     )
                  )
                order by r.requested_at desc limit $3""",
             organization_id,user_id,limit,
@@ -224,14 +244,34 @@ class AnalyticsRepository:
                  and exists (
                    select 1 from public.organization_memberships m
                    join public.user_role_assignments ura on ura.membership_id=m.id
+                   join public.roles role on role.id=ura.role_id
                    join public.role_permissions rp on rp.role_id=ura.role_id
                    where m.organization_id=r.organization_id and m.user_id=$3 and m.status='active'
                      and ura.revoked_at is null and ura.starts_at<=now()
                      and (ura.expires_at is null or ura.expires_at>now())
                      and rp.permission_key='analytics:reports:read'
-                     and ((ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
-                       or (ura.scope_type=r.scope_type and ura.scope_id=r.scope_id)
-                       or (r.scope_type='user' and r.scope_id=$3))
+                     and (
+                       (ura.scope_type in ('tenant','organization') and ura.scope_id=m.organization_id)
+                       or (ura.scope_type=r.scope_type and ura.scope_id=r.scope_id
+                           and (r.scope_type<>'branch' or role.key='supervisor'))
+                       or (ura.scope_type='branch' and role.key='supervisor' and (
+                         (r.scope_type='team' and exists(select 1 from public.teams t
+                           where t.id=r.scope_id and t.organization_id=r.organization_id and t.branch_id=ura.scope_id))
+                         or (r.scope_type='territory' and exists(select 1 from public.territories tr
+                           where tr.id=r.scope_id and tr.organization_id=r.organization_id and tr.branch_id=ura.scope_id))
+                         or (r.scope_type='user' and exists(select 1 from public.sales_profiles sp
+                           left join public.organization_memberships sm on sm.id=sp.membership_id and sm.organization_id=sp.organization_id
+                           left join public.teams t on t.id=sp.team_id and t.organization_id=sp.organization_id
+                           left join public.territories tr on tr.id=sp.territory_id and tr.organization_id=sp.organization_id
+                           where sp.organization_id=r.organization_id and sp.user_id=r.scope_id
+                             and coalesce(sm.branch_id,t.branch_id,tr.branch_id)=ura.scope_id))
+                       ))
+                       or (ura.scope_type='team' and r.scope_type='user' and exists(select 1 from public.sales_profiles sp
+                         where sp.organization_id=r.organization_id and sp.user_id=r.scope_id and sp.team_id=ura.scope_id))
+                       or (ura.scope_type='territory' and r.scope_type='user' and exists(select 1 from public.sales_profiles sp
+                         where sp.organization_id=r.organization_id and sp.user_id=r.scope_id and sp.territory_id=ura.scope_id))
+                       or (r.scope_type='user' and r.scope_id=$3)
+                     )
                  )
                order by e.completed_at desc limit 1""",
             report_run_id,organization_id,user_id,
