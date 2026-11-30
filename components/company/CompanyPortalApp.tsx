@@ -2,6 +2,7 @@
 import { getSalesXPortalUrlForPath } from '@/components/auth/portalUrls';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTenantNotifications } from '@/components/notifications/useTenantNotifications';
 import { usePortalRouteGuard } from '@/components/auth/usePortalRouteGuard';
 import { SmartTeamConsole } from '@/components/smart-team/SmartTeamConsole';
 import { AnalyticsWorkspace } from '@/components/analytics/AnalyticsWorkspace';
