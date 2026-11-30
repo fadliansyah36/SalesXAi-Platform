@@ -150,7 +150,7 @@ class AnalyticsRepository:
                    )
                )""",
             organization_id,user_id,scope_type,scope_id,permission,
-        )
+        ))
 
     async def list_reports(self,connection,organization_id,user_id,limit):
         return await connection.fetch(
