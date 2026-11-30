@@ -89,8 +89,7 @@ The canonical Master Data implementation was closed before Phase 04 began. Next 
 - Railway canonical four services verified **SUCCESS**: `salesx-api`, `salesx-website`, `salesx-customer`, `salesx-company`. API deployment `797f53dd-8995-4da1-bf94-b4e1a4d584c8` built successfully, application startup completed, `analytics_scheduler_started` was logged, and `GET /readyz` returned HTTP 200. No new Railway service was created. The pre-existing non-canonical `@salesx-ai/mobile-sales` Railway service still reports FAILED; native Expo CI build is successful and that extra service is outside the four-service topology.
 - Supabase advisors after Phase 08 DDL: Security **0 lints**, Health **0 lints**. Performance reports **261 informational unused-index notices**; indexes were not dropped because the project has no production tenant data and those notices are not evidence of redundant indexes under real workload.
 - Live Supabase project `eyofuiyxalbehbqoaeny`: **121 applied migrations; 28 Phase 08 migrations; latest 20261130123408**. RLS remains enabled on 89/89 public tables. `analytics-private` remains private with CSV/size constraints. Current live business counts remain zero; rollback-only fixtures left no organization, Auth user, snapshot, report, export or schedule rows.
-- **Phase 08 status: IN_PROGRESS (implementation code/migrations/CI/deployment are in place; live tenant lifecycle evidence is still absent).** Remaining evidence boundary is specifically authenticated report creation → async export → private Storage artifact → short-lived signed download, plus a real due schedule execution/retry against a provisioned tenant. No persistent mock or synthetic tenant was created to manufacture that evidence.
-- Next phase per `AGENTS.md`, ADR-005 and Engineering Execution Master Plan v1.0: **Phase 09 — Workflow, Scheduling & Notification Foundation**. It remains locked behind Phase 08 closure; Phase 09 implementation has not started.
+- Historical status at the time of the preceding audit: Phase 08 was marked IN_PROGRESS pending real-tenant evidence. This was superseded by the explicit Phase 08 closure decision recorded below on 2026-11-30; real-world testing is not a gate under the execution policy.
 
 
 ## Phase 08 closure decision — 2026-11-30
@@ -116,3 +115,18 @@ Canonical scope from root `AGENTS.md`, ADR-005 and Engineering Execution Master 
 - Supabase migrations, RLS/grants/indexes, FastAPI APIs, shared contracts, existing Web and Expo notification consumers.
 
 No new database, staging environment, fake business data, AI orchestration or Telegram integration is introduced. Existing FastAPI + the bound Supabase project remain the only business backend/data platform; existing UI and canonical design tokens are preserved.
+
+
+### Phase 09 implementation progress — 2026-11-30
+
+Implemented and committed to `main`:
+- Eleven tenant-scoped workflow/event/scheduler/approval/notification tables with RLS and dispatch indexes.
+- API-only data access hardening; no direct client DML for workflow or notification domain records.
+- Permission catalog and role grants for workflow, schedule, approval and notification actions.
+- Private Realtime notification topic with authenticated-user and active-tenant membership policy.
+- FastAPI notification inbox/read/preferences endpoints; workflow definition registry, run create/list/cancel, approval list/decision, scheduled job create/list/enable-disable endpoints.
+- Shared TypeScript contracts, typed API client methods and permission action matrix parity.
+- Expo Mobile Sales notification inbox component wired into the existing authenticated workspace.
+- Durable worker loop for outbox dispatch, event-triggered workflow runs, scheduled workflow/notification jobs, step progression, approval pause/resume, bounded retry and dead-letter state.
+
+Current Phase 09 status remains **IN_PROGRESS**. The API route action-matrix CI initially exposed three mismatched dependency IDs; those were corrected. Final API/static/portal CI for the latest commit is pending and must be checked before claiming validation. External email/push provider delivery and broad domain-event producer wiring are not yet complete. No production/staging deployment has been initiated for Phase 09.
