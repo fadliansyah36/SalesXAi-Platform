@@ -1,5 +1,5 @@
 from uuid import UUID
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from typing import Literal
@@ -152,7 +152,7 @@ async def create_portal_handoff(
     if payload.target_origin not in allowed_origins:
         from app.errors import APIError
         raise APIError(400,"portal_origin_not_allowed","The target portal origin is not registered.")
-    now=datetime.now(timezone.utc)
+    now=datetime.now(UTC)
     expiry=payload.expires_at
     if expiry.tzinfo is None or expiry<=now or expiry>now.replace(microsecond=0)+timedelta(seconds=120):
         from app.errors import APIError
