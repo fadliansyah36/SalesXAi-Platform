@@ -9,7 +9,7 @@ import os
 import ssl
 import urllib.error
 import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
