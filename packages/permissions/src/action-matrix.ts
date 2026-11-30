@@ -218,6 +218,7 @@ export const API_ACTION_MATRIX: readonly ApiActionContract[] = [
   {id:"workflow.schedules.read",method:"GET",path:"/api/v1/organizations/{organization_id}/scheduled-jobs",feature:"workflow",action:"schedules_read",resource:"scheduled_job",rolePolicy:"tenant_permission:schedule:read",permission:"schedule:read",scope:"tenant",serverEnforcement:"tenant_permission_and_tenant_match"},
   {id:"workflow.schedules.manage",method:"POST",path:"/api/v1/organizations/{organization_id}/scheduled-jobs",feature:"workflow",action:"schedules_manage",resource:"scheduled_job",rolePolicy:"tenant_permission:schedule:manage",permission:"schedule:manage",scope:"tenant",serverEnforcement:"tenant_permission_and_tenant_match"},
   {id:"workflow.schedules.update",method:"PATCH",path:"/api/v1/organizations/{organization_id}/scheduled-jobs/{job_id}",feature:"workflow",action:"schedules_update",resource:"scheduled_job",rolePolicy:"tenant_permission:schedule:manage",permission:"schedule:manage",scope:"tenant",serverEnforcement:"tenant_permission_and_tenant_match"},
+  {id:"notification.inbox.mark_all_read",method:"POST",path:"/api/v1/organizations/{organization_id}/notifications/read-all",feature:"notifications",action:"inbox_mark_all_read",resource:"notification",rolePolicy:"tenant_permission:notification:read",permission:"notification:read",scope:"tenant",serverEnforcement:"tenant_membership_and_recipient_scope"},
 ] as const;
 
 export type ApiActionId = (typeof API_ACTION_MATRIX)[number]["id"];
