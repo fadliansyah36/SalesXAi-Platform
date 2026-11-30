@@ -5,15 +5,13 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
 from uuid import UUID
 
-import asyncpg
 
 from app.config import get_settings
 from app.errors import APIError
 from app.repositories.analytics import AnalyticsRepository,analytics_repository
-from app.security.dependencies import Principal,TenantContext
+from app.security.dependencies import TenantContext
 
 
 class AnalyticsService:
