@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.db import get_connection
+from app.errors import APIError
 from app.security.dependencies import Principal, TenantContext, get_current_principal, require_api_action
 from app.services import workflow_notifications as service
 
@@ -35,7 +36,7 @@ async def notifications_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100
     principal:Principal=Depends(get_current_principal),
     tenant:TenantContext=Depends(require_api_action("notification.inbox.read")),
     connection:asyncpg.Connection=Depends(get_connection)):
-    if tenant.organization_id!=organization_id: raise ValueError("Organization context mismatch.")
+    if tenant.organization_id!=organization_id: raise APIError(403,"organization_context_mismatch","The requested organization does not match the active tenant context.")
     return await service.list_notifications(connection,organization_id,principal.user_id,limit,unread_only)
 
 
