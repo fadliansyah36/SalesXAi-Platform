@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 
@@ -132,7 +132,7 @@ async def _process_scheduled_jobs(connection:asyncpg.Connection,worker_id:str):
                         definition=await connection.fetchrow(
                             """select id,version,definition from public.workflow_definitions
                                where id=$1 and organization_id=$2 and status='active'""",
-                            params.get("workflow_id"),job["organization_id"])
+                            UUID(str(params.get("workflow_id"))),job["organization_id"])
                         if not definition: raise ValueError("scheduled_workflow_not_active")
                         run=await connection.fetchrow(
                             """insert into public.workflow_runs
@@ -148,7 +148,7 @@ async def _process_scheduled_jobs(connection:asyncpg.Connection,worker_id:str):
                                        values($1,$2,$3,$4,$5,$6::jsonb)""",
                                     run["id"],job["organization_id"],step["key"],index,step["type"],json.dumps(step))
                     elif job["job_type"]=="notification.create":
-                        await _insert_notification(connection,job["organization_id"],params["recipient_user_id"],
+                        await _insert_notification(connection,job["organization_id"],UUID(str(params["recipient_user_id"])),
                             params.get("category","system"),params["title"],params.get("body",""),
                             params.get("action_url"),params.get("metadata",{}))
                     else:
