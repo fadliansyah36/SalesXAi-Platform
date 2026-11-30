@@ -77,8 +77,8 @@ The connected Supabase project was re-queried after the final applied migration.
 
 ## Phase 08 live ledger reconciliation — 2026-11-30 (latest)
 
-- Live project: **119 applied migrations**, latest **20261130121650**, PostgreSQL 17.12, `ACTIVE_HEALTHY`.
-- Phase 08 migrations: **26 applied**, all versioned files are present under `supabase/migrations/` with filenames matching the live migration versions.
+- Live project: **120 applied migrations**, latest **20261130122304**, PostgreSQL 17.12, `ACTIVE_HEALTHY`.
+- Phase 08 migrations: **27 applied**, all versioned files are present under `supabase/migrations/` with filenames matching the live migration versions.
 - Public base tables: **89/89 have RLS enabled**. Security Advisor: **0 lints**. Performance Advisor: **0 unindexed-FK lints**; 273 unused-index notices are informational and expected while there are no organizations/users.
 - Analytics private Storage bucket `analytics-private` is confirmed `public=false`, 50 MiB maximum, CSV MIME types only.
 - Live data state: **0 organizations, 0 Auth users, 0 scheduled jobs, 0 job executions, 0 report runs, 0 report exports**. No fixture or mock business data was inserted.
@@ -112,6 +112,7 @@ The connected Supabase project was re-queried after the final applied migration.
 | 20261121143819 | p08_scheduler_attempt_bounds_validate |
 | 20261121144306 | p08_organization_timezone_kpi_boundaries |
 | 20261130121650 | p08_exact_period_metric_semantics |
+| 20261130122304 | p08_salesperson_scoped_report_export |
 
 - KPI refresh functions, RLS policies, indexes, private Storage, export lifecycle, audit trail, scheduler retry/lease controls and portal handoff constraints are applied to project `eyofuiyxalbehbqoaeny`.
 - Phase 08 remains **IN_PROGRESS** until runtime data is provisioned by normal product onboarding and the full KPI/export/download/scheduler flow can be verified without synthetic persistent data; Web/Expo and routing CI checks are tracked separately.
@@ -125,3 +126,7 @@ The connected Supabase project was re-queried after the final applied migration.
 - Function execute privileges: `anon=false`, `authenticated=false`, `service_role=true`. The function also checks active membership, permission and the caller's assigned tenant/branch/team/territory/user scope before returning snapshots.
 - SQL validation: called the function within a transaction against a temporary Asia/Jakarta organization with no business rows; returned 0 rows and the transaction was rolled back. This validates function installation and empty-period behavior only, not populated-data KPI correctness or live role combinations.
 - Live business data remains empty: 0 organizations and 0 Auth users. No persistent fixture data was created. Therefore tenant-specific report creation, private Storage upload, signed-download access, retry behavior under actual failures, and scheduler execution against an active tenant remain unverified.
+
+
+- Added `20261130122304_p08_salesperson_scoped_report_export.sql` and applied it to grant `analytics:reports:read` and `analytics:reports:manage` to the `sales_rep` role. Report list/download queries and create-report scope checks continue to limit a salesperson to their own user scope; this makes the existing Expo export/history controls available without granting broader tenant visibility.
+- Live permission query confirms `sales_rep` has exactly the dashboard-read, reports-read and reports-manage Analytics permissions.
