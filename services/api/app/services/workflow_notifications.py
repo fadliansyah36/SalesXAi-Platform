@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+from uuid import UUID
+
+import asyncpg
+
+from app.errors import APIError
+
+
+async def list_notifications(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, limit: int, unread_only: bool) -> list[dict[str, Any]]:
+    rows = await connection.fetch(
+        """select id,category,title,body,action_url,metadata,read_at,created_at
+           from public.notifications
+           where organization_id=$1 and recipient_user_id=$2 and archived_at is null
+             and ($3::boolean=false or read_at is null)
+           order by created_at desc,id desc limit $4""",
+        organization_id,user_id,unread_only,limit,
+    )
+    return [dict(row) for row in rows]
+
+
+async def mark_notification_read(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, notification_id: UUID) -> dict[str, Any]:
+    row = await connection.fetchrow(
+        """update public.notifications set read_at=coalesce(read_at,now())
+           where id=$1 and organization_id=$2 and recipient_user_id=$3 and archived_at is null
+           returning id,read_at""",
+        notification_id,organization_id,user_id,
+    )
+    if row is None:
+        raise APIError(404,"notification_not_found","The notification does not exist or is not accessible.")
+    return dict(row)
+
+
+async def list_preferences(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID) -> list[dict[str, Any]]:
+    rows=await connection.fetch(
+        """select event_category,in_app_enabled,email_enabled,push_enabled,quiet_hours,updated_at
+           from public.notification_preferences where organization_id=$1 and user_id=$2
+           order by event_category""",organization_id,user_id)
+    return [dict(row) for row in rows]
+
+
+async def save_preference(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """insert into public.notification_preferences
+           (organization_id,user_id,event_category,in_app_enabled,email_enabled,push_enabled,quiet_hours,updated_at)
+           values($1,$2,$3,$4,$5,$6,$7::jsonb,now())
+           on conflict(organization_id,user_id,event_category) do update set
+             in_app_enabled=excluded.in_app_enabled,email_enabled=excluded.email_enabled,
+             push_enabled=excluded.push_enabled,quiet_hours=excluded.quiet_hours,updated_at=now()
+           returning event_category,in_app_enabled,email_enabled,push_enabled,quiet_hours,updated_at""",
+        organization_id,user_id,payload["event_category"],payload.get("in_app_enabled",True),
+        payload.get("email_enabled",False),payload.get("push_enabled",False),
+        json.dumps(payload.get("quiet_hours",{})),
+    )
+    return dict(row)
+
+
+async def list_workflow_definitions(connection: asyncpg.Connection, organization_id: UUID, limit: int) -> list[dict[str, Any]]:
+    rows=await connection.fetch(
+        """select id,workflow_key,version,name,description,trigger_type,trigger_config,status,created_at,updated_at
+           from public.workflow_definitions where organization_id=$1 and status<>'archived'
+           order by workflow_key,version desc limit $2""",organization_id,limit)
+    return [dict(row) for row in rows]
+
+
+async def list_workflow_runs(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, limit: int) -> list[dict[str, Any]]:
+    rows=await connection.fetch(
+        """select r.id,r.definition_id,d.workflow_key,d.name,r.status,r.current_step_key,
+                  r.attempt_count,r.created_at,r.updated_at,r.completed_at,r.last_error_code
+           from public.workflow_runs r join public.workflow_definitions d on d.id=r.definition_id
+           where r.organization_id=$1 and (r.actor_user_id=$2 or exists(
+             select 1 from public.user_role_assignments a
+             where a.user_id=$2 and a.membership_id is not null and a.revoked_at is null
+               and a.starts_at<=now() and (a.expires_at is null or a.expires_at>now())
+               and a.scope_type in ('tenant','platform')))
+           order by r.created_at desc limit $3""",organization_id,user_id,limit)
+    return [dict(row) for row in rows]
+
+
+async def create_workflow_run(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, workflow_id: UUID, payload: dict[str, Any], correlation_id: str | None) -> dict[str, Any]:
+    async with connection.transaction():
+        definition=await connection.fetchrow(
+            """select id,version,definition from public.workflow_definitions
+               where id=$1 and organization_id=$2 and status='active' for share""",workflow_id,organization_id)
+        if definition is None:
+            raise APIError(404,"workflow_not_found","The active workflow definition was not found.")
+        row=await connection.fetchrow(
+            """insert into public.workflow_runs
+               (organization_id,definition_id,definition_version,actor_user_id,idempotency_key,input,correlation_id)
+               values($1,$2,$3,$4,$5,$6::jsonb,$7)
+               on conflict(organization_id,idempotency_key) do nothing
+               returning id,status,definition_id,definition_version,created_at""",
+            organization_id,workflow_id,definition["version"],user_id,payload["idempotency_key"],
+            json.dumps(payload.get("input",{})),correlation_id)
+        if row is None:
+            row=await connection.fetchrow(
+                """select id,status,definition_id,definition_version,created_at
+                   from public.workflow_runs where organization_id=$1 and idempotency_key=$2""",
+                organization_id,payload["idempotency_key"])
+            return {**dict(row),"deduplicated":True}
+        steps=definition["definition"].get("steps",[])
+        if not isinstance(steps,list) or len(steps)>100:
+            raise APIError(422,"invalid_workflow_definition","Workflow definition must contain at most 100 steps.")
+        for index,step in enumerate(steps):
+            if not isinstance(step,dict) or not isinstance(step.get("key"),str) or step.get("type") not in {"action","condition","approval","delay","event"}:
+                raise APIError(422,"invalid_workflow_step","Each workflow step requires a key and supported type.")
+            await connection.execute(
+                """insert into public.workflow_steps(run_id,organization_id,step_key,step_order,step_type,input)
+                   values($1,$2,$3,$4,$5,$6::jsonb)""",
+                row["id"],organization_id,step["key"],index,step["type"],json.dumps(step.get("input",{})))
+        return {**dict(row),"deduplicated":False}
+
+
+async def cancel_workflow_run(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, run_id: UUID) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """update public.workflow_runs set status='cancelled',cancelled_at=now(),updated_at=now()
+           where id=$1 and organization_id=$2 and actor_user_id=$3
+             and status in ('queued','retrying','waiting_approval')
+           returning id,status,cancelled_at""",run_id,organization_id,user_id)
+    if row is None:
+        raise APIError(404,"workflow_run_not_cancellable","The run is not cancellable or is not owned by this user.")
+    await connection.execute(
+        """update public.workflow_steps set status='cancelled',updated_at=now()
+           where run_id=$1 and organization_id=$2 and status in ('pending','waiting_approval')""",run_id,organization_id)
+    return dict(row)
+
+
+async def list_approvals(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, limit: int) -> list[dict[str, Any]]:
+    rows=await connection.fetch(
+        """select id,resource_type,resource_id,workflow_run_id,requested_by,assigned_to,status,
+                  request_payload,decision_payload,decided_by,decided_at,expires_at,created_at
+           from public.approval_records where organization_id=$1
+             and (requested_by=$2 or assigned_to=$2 or decided_by=$2)
+           order by created_at desc limit $3""",organization_id,user_id,limit)
+    return [dict(row) for row in rows]
+
+
+async def decide_approval(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, approval_id: UUID, decision: str, note: str | None) -> dict[str, Any]:
+    if decision not in {"approved","rejected"}:
+        raise APIError(422,"invalid_approval_decision","Decision must be approved or rejected.")
+    async with connection.transaction():
+        row=await connection.fetchrow(
+            """update public.approval_records set status=$4,decision_payload=$5::jsonb,
+                 decided_by=$3,decided_at=now(),updated_at=now()
+               where id=$1 and organization_id=$2 and status='pending'
+                 and requested_by<>$3 and (assigned_to is null or assigned_to=$3)
+                 and (expires_at is null or expires_at>now())
+               returning id,status,decided_by,decided_at,workflow_run_id""",
+            approval_id,organization_id,user_id,decision,json.dumps({"note":note} if note else {}))
+        if row is None:
+            raise APIError(404,"approval_not_actionable","Approval is unavailable, expired, self-requested or assigned to another approver.")
+        if row["workflow_run_id"] is not None:
+            await connection.execute(
+                """update public.workflow_runs set status=case when $2='approved' then 'queued' else 'failed' end,
+                     available_at=now(),updated_at=now(),last_error_code=case when $2='rejected' then 'approval_rejected' else null end
+                   where id=$1 and organization_id=$3 and status='waiting_approval'""",
+                row["workflow_run_id"],decision,organization_id)
+        return dict(row)
