@@ -45,6 +45,8 @@ export function useTenantNotifications(){
     }finally{setLoading(false);}
   },[auth.status,auth.canPerformApiAction,api]);
 
+  useSalesXRealtime(()=>{void refresh();});
+
   useEffect(()=>{
     void refresh();
     if(auth.status!=='authenticated'||!api)return;
