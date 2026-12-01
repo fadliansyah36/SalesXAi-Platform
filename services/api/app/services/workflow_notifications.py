@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
@@ -54,6 +55,53 @@ async def save_preference(connection: asyncpg.Connection, organization_id: UUID,
         payload.get("email_enabled",False),payload.get("push_enabled",False),
         json.dumps(payload.get("quiet_hours",{})),
     )
+    return dict(row)
+
+
+
+def calculate_scheduled_next_run(payload: dict[str, Any]) -> datetime:
+    from calendar import monthrange
+    from zoneinfo import ZoneInfo
+    kind=payload["schedule_kind"]
+    zone=ZoneInfo(payload["timezone"])
+    now=datetime.now(timezone.utc)
+    if kind=="once":
+        value=payload.get("next_run_at")
+        if value is None or value.tzinfo is None or value.utcoffset() is None or value<=now:
+            raise APIError(422,"scheduled_once_time_invalid","One-time schedules require a future timezone-aware next_run_at.")
+        return value.astimezone(timezone.utc)
+    local_now=now.astimezone(zone)
+    local_time=payload.get("local_time")
+    if kind=="interval":
+        return now+timedelta(seconds=int(payload["interval_seconds"]))
+    candidate=local_now.replace(hour=local_time.hour,minute=local_time.minute,second=local_time.second,microsecond=0)
+    if kind=="daily":
+        if candidate<=local_now: candidate+=timedelta(days=1)
+    elif kind=="weekly":
+        target=int(payload["day_of_week"])
+        current=(local_now.weekday()+1)%7
+        candidate+=timedelta(days=(target-current)%7)
+        if candidate<=local_now: candidate+=timedelta(days=7)
+    elif kind=="monthly":
+        target=int(payload["day_of_month"])
+        candidate=candidate.replace(day=min(target,monthrange(candidate.year,candidate.month)[1]))
+        if candidate<=local_now:
+            year=candidate.year+(1 if candidate.month==12 else 0)
+            month=1 if candidate.month==12 else candidate.month+1
+            candidate=candidate.replace(year=year,month=month,day=min(target,monthrange(year,month)[1]))
+    else:
+        raise APIError(422,"schedule_kind_invalid","Unsupported schedule kind.")
+    return candidate.astimezone(timezone.utc)
+
+
+async def get_workflow_definition(connection: asyncpg.Connection, organization_id: UUID,
+    workflow_id: UUID) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """select id,workflow_key,version,name,description,trigger_type,trigger_config,
+                  definition,status,created_by,updated_by,created_at,updated_at
+           from public.workflow_definitions where id=$1 and organization_id=$2""",
+        workflow_id,organization_id)
+    if row is None: raise APIError(404,"workflow_not_found","Workflow definition was not found.")
     return dict(row)
 
 
@@ -264,7 +312,7 @@ async def create_scheduled_job(connection:asyncpg.Connection,organization_id:UUI
            returning id,job_key,job_type,schedule_kind,timezone,next_run_at,enabled,parameters,created_at""",
         organization_id,payload["job_key"],payload["job_type"],payload["schedule_kind"],payload["timezone"],
         payload.get("local_time"),payload.get("interval_seconds"),payload.get("day_of_week"),payload.get("day_of_month"),
-        payload["next_run_at"],json.dumps(params),payload.get("max_attempts",8),user_id)
+        calculate_scheduled_next_run(payload),json.dumps(params),payload.get("max_attempts",8),user_id)
     return dict(row)
 
 
@@ -424,7 +472,7 @@ async def update_scheduled_job(connection: asyncpg.Connection, organization_id: 
              day_of_month,next_run_at,enabled,parameters,max_attempts,updated_at""",
         job_id,organization_id,payload["job_key"],payload["schedule_kind"],payload["timezone"],
         payload.get("local_time"),payload.get("interval_seconds"),payload.get("day_of_week"),
-        payload.get("day_of_month"),payload["next_run_at"],json.dumps(payload.get("parameters",{})),
+        payload.get("day_of_month"),calculate_scheduled_next_run(payload),json.dumps(payload.get("parameters",{})),
         payload.get("max_attempts",8),user_id)
     if row is None:
         raise APIError(404,"scheduled_job_not_found","The scheduled job is not available.")
