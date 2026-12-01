@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable
+from uuid import UUID
+
+import asyncpg
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.errors import APIError
+from app.security.dependencies import TenantContext
+from app.services.authorization import authorization_service
+from app.services import workflow_notifications
+from app.services.smart_order import smart_order_service
+from app.schemas.smart_order import OrderDecision, OrderCancel
+from app.repositories.smart_reward import SmartRewardRepository
+from app.services.smart_reward import smart_reward_service
+from app.services.smart_reward_approval import smart_reward_approval_service
+from app.schemas.smart_reward import RewardRedemptionDecision, RewardApprovalDecision
+
+
+class StrictInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class NotificationCreateInput(StrictInput):
+    recipient_user_id: UUID
+    title: str = Field(min_length=1, max_length=180)
+    category: str = Field(default="workflow", min_length=1, max_length=80)
+    body: str = Field(default="", max_length=4000)
+    action_url: str | None = Field(default=None, max_length=2048)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class OrderIdInput(StrictInput):
+    order_id: UUID
+
+
+class OrderCancelInput(OrderIdInput):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class OrderDecisionInput(OrderIdInput):
+    decision: str
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class RedemptionIdInput(StrictInput):
+    redemption_id: UUID
+
+
+class RedemptionDecisionInput(RedemptionIdInput):
+    decision: str
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class RewardApprovalDecisionInput(StrictInput):
+    approval_id: UUID
+    decision: str
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@dataclass(frozen=True)
+class ActionSpec:
+    key: str
+    permission: str
+    input_model: type[BaseModel]
+    description: str
+    handler: Callable[..., Awaitable[dict[str, Any]]]
+
+
+async def _notification_create(connection, organization_id, actor_user_id, payload, tenant):
+    notification_id = await workflow_notifications.create_notification(
+        connection, organization_id, payload.recipient_user_id, payload.category,
+        payload.title, payload.body, payload.action_url, payload.metadata,
+    )
+    return {"notification_id": str(notification_id) if notification_id else None}
+
+
+async def _order_submit(connection, organization_id, actor_user_id, payload, tenant):
+    return await smart_order_service.submit_order(
+        connection, organization_id, tenant, actor_user_id, payload.order_id
+    )
+
+
+async def _order_cancel(connection, organization_id, actor_user_id, payload, tenant):
+    return await smart_order_service.cancel_order(
+        connection, organization_id, tenant, actor_user_id, payload.order_id,
+        payload.reason,
+    )
+
+
+async def _order_decision(connection, organization_id, actor_user_id, payload, tenant):
+    decision = OrderDecision(decision=payload.decision, reason=payload.reason)
+    return await smart_order_service.decide_order(
+        connection, organization_id, tenant, actor_user_id, payload.order_id,
+        decision,
+    )
+
+
+async def _redemption_cancel(connection, organization_id, actor_user_id, payload, tenant):
+    repository = SmartRewardRepository(connection)
+    return await smart_reward_service.cancel_redemption(
+        repository, organization_id, actor_user_id, payload.redemption_id
+    )
+
+
+async def _redemption_decide(connection, organization_id, actor_user_id, payload, tenant):
+    repository = SmartRewardRepository(connection)
+    decision = RewardRedemptionDecision(
+        decision=payload.decision, reason=payload.reason or "Workflow action"
+    )
+    return await smart_reward_service.decide_redemption(
+        repository, organization_id, actor_user_id, payload.redemption_id,
+        decision,
+    )
+
+
+async def _reward_approval_decide(connection, organization_id, actor_user_id, payload, tenant):
+    repository = SmartRewardRepository(connection)
+    decision = RewardApprovalDecision(
+        decision=payload.decision, reason=payload.reason
+    )
+    return await smart_reward_approval_service.decide(
+        repository, organization_id, actor_user_id, payload.approval_id, decision
+    )
+
+
+ACTION_REGISTRY: dict[str, ActionSpec] = {
+    spec.key: spec for spec in (
+        ActionSpec("notification.create", "notification:manage", NotificationCreateInput,
+                   "Create a recipient-scoped notification.", _notification_create),
+        ActionSpec("smartorder.order.submit", "commerce:order:create", OrderIdInput,
+                   "Submit an order through SmartOrder.", _order_submit),
+        ActionSpec("smartorder.order.cancel", "commerce:order:cancel", OrderCancelInput,
+                   "Cancel an order through SmartOrder.", _order_cancel),
+        ActionSpec("smartorder.order.decision", "commerce:order:approve", OrderDecisionInput,
+                   "Apply an order approval decision through SmartOrder.", _order_decision),
+        ActionSpec("smartreward.redemption.cancel", "smartreward:redemption:create", RedemptionIdInput,
+                   "Cancel a redemption through SmartReward ledger compensation.", _redemption_cancel),
+        ActionSpec("smartreward.redemption.decide", "smartreward:redemption:approve", RedemptionDecisionInput,
+                   "Decide a reward redemption through SmartReward.", _redemption_decide),
+        ActionSpec("smartreward.approval.decide", "smartreward:approval:decide", RewardApprovalDecisionInput,
+                   "Decide a SmartReward approval through SmartReward.", _reward_approval_decide),
+    )
+}
+
+
+def describe_actions() -> list[dict[str, Any]]:
+    return [{
+        "action_key": item.key,
+        "permission": item.permission,
+        "description": item.description,
+        "input_schema": item.input_model.model_json_schema(),
+    } for item in ACTION_REGISTRY.values()]
+
+
+async def execute_registered_action(
+    connection: asyncpg.Connection,
+    organization_id: UUID,
+    actor_user_id: UUID,
+    action_key: str,
+    raw_input: dict[str, Any],
+) -> dict[str, Any]:
+    spec = ACTION_REGISTRY.get(action_key)
+    if spec is None:
+        raise APIError(422, "workflow_action_not_registered", "The requested action is not registered.")
+    try:
+        payload = spec.input_model.model_validate(raw_input)
+    except Exception as exc:
+        raise APIError(422, "workflow_action_input_invalid", "The action input does not match its registered schema.") from exc
+
+    memberships = await authorization_service.find_active_memberships(
+        connection, actor_user_id, organization_id
+    )
+    if len(memberships) != 1:
+        raise APIError(403, "workflow_action_actor_membership_required", "The workflow actor must have one active membership in this tenant.")
+    membership = memberships[0]
+    allowed = await authorization_service.has_tenant_permission(
+        connection, actor_user_id, membership["membership_id"],
+        organization_id, membership["branch_id"], spec.permission,
+        {"organization_id": str(organization_id)},
+    )
+    if not allowed:
+        raise APIError(403, "workflow_action_permission_denied", "The workflow actor is not authorized for this business action.")
+    tenant = TenantContext(
+        organization_id=organization_id,
+        membership_id=membership["membership_id"],
+        branch_id=membership["branch_id"],
+        organization_name=membership["organization_name"],
+    )
+    result = await spec.handler(connection, organization_id, actor_user_id, payload, tenant)
+    return json.loads(json.dumps(result, default=str))
