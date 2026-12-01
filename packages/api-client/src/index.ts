@@ -915,6 +915,7 @@ export function createAnalyticsApi(client:SalesXApiClient,organizationId:string)
 export function createWorkflowApi(client:SalesXApiClient,organizationId:string){
  const base="/api/v1/organizations/"+encodeURIComponent(organizationId);
  return {
+  realtimeToken:()=>client.request<import("@salesx-ai/api-contracts").RealtimeTokenResponse>(base+"/realtime-token",{method:"POST"}),
   notifications:(unreadOnly=false,limit=50)=>client.request<import("@salesx-ai/api-contracts").NotificationRecord[]>(base+"/notifications?unread_only="+String(unreadOnly)+"&limit="+String(limit)),
   markNotificationRead:(id:string)=>client.request<{id:string;read_at:string}>(base+"/notifications/"+encodeURIComponent(id)+"/read",{method:"PATCH"}),
   markAllNotificationsRead:()=>client.request<{updated_count:number}>(base+"/notifications/read-all",{method:"POST"}),
