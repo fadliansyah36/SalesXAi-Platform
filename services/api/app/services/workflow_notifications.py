@@ -728,8 +728,12 @@ async def get_dead_letter_history(
             """select id,definition_id,definition_version,status,current_step_key,attempt_count,max_attempts,
                       correlation_id,input,last_error_code,last_error_message,created_at,started_at,
                       completed_at,dead_lettered_at,resolved_at
-               from public.workflow_runs
-               where id=$1 and organization_id=$2 and dead_lettered_at is not null""",
+               from public.workflow_runs r
+               where r.id=$1 and r.organization_id=$2
+                 and (r.dead_lettered_at is not null or exists(
+                   select 1 from public.dead_letter_action_history h
+                   where h.organization_id=r.organization_id and h.resource_type='workflow_run'
+                     and h.resource_id=r.id))""",
             resource_id, organization_id,
         )
         if row is None:
