@@ -608,6 +608,31 @@ async def resubmit_approval(connection: asyncpg.Connection, organization_id: UUI
         return dict(row)
 
 
+def _safe_dead_letter_value(value: Any, depth: int = 0) -> Any:
+    if depth > 6: return "[depth-limited]"
+    if isinstance(value, dict):
+        result = {}
+        for key, item in value.items():
+            lowered = str(key).lower()
+            if any(part in lowered for part in ("password","secret","token","authorization","cookie","credential","private_key","p256dh","auth_secret")):
+                continue
+            result[str(key)[:120]] = _safe_dead_letter_value(item, depth + 1)
+        return result
+    if isinstance(value, list):
+        return [_safe_dead_letter_value(item, depth + 1) for item in value[:50]]
+    if isinstance(value, str):
+        text = value[:1000]
+        for marker in ("Bearer ", "password=", "secret=", "token=", "api_key="):
+            index = text.lower().find(marker.lower())
+            if index >= 0:
+                end = text.find(" ", index + len(marker))
+                if end < 0: end = len(text)
+                text = text[:index + len(marker)] + "[redacted]" + text[end:]
+        return text
+    if isinstance(value, (int, float, bool)) or value is None: return value
+    return str(value)[:500]
+
+
 async def list_dead_letters(connection: asyncpg.Connection, organization_id: UUID, limit: int) -> list[dict[str, Any]]:
     events=await connection.fetch(
         """select id,'event'::text as resource_type,event_type as title,aggregate_type,aggregate_id,
@@ -629,7 +654,11 @@ async def list_dead_letters(connection: asyncpg.Connection, organization_id: UUI
            from public.scheduled_job_executions e join public.scheduled_jobs j on j.id=e.scheduled_job_id
            where e.organization_id=$1 and e.status='dead_lettered' and e.resolved_at is null
            order by e.started_at desc limit $2""",organization_id,limit)
-    return [dict(row) for row in sorted([*events,*runs,*jobs],key=lambda x:x["failed_at"],reverse=True)[:limit]]
+    result=[dict(row) for row in sorted([*events,*runs,*jobs],key=lambda x:x["failed_at"],reverse=True)[:limit]]
+    for item in result:
+        item["payload"]=_safe_dead_letter_value(item.get("payload") or {})
+        item["error_message"]=_safe_dead_letter_value(item.get("error_message") or "")
+    return result
 
 
 async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UUID,
