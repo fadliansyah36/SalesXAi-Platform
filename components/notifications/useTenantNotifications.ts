@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createWorkflowApi } from '@salesx-ai/api-client';
 import { useSalesXAuth } from '@/components/providers/AppProviders';
+import { useSalesXRealtime } from '@/components/realtime/useSalesXRealtime';
 import type { NotificationItem } from '@/lib/salesx-data';
 
 function timeAgo(value:string):string {
