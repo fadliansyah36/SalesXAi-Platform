@@ -1,4 +1,5 @@
-from datetime import datetime, time
+from datetime import datetime, time, timezone
+import jwt
 from hashlib import sha256
 from typing import Literal
 from uuid import UUID
@@ -144,6 +145,27 @@ class WebPushUnsubscribe(BaseModel):
 def _assert_tenant(tenant:TenantContext,organization_id:UUID):
     if tenant.organization_id!=organization_id:
         raise APIError(403,"organization_context_mismatch","The requested organization does not match the active tenant context.")
+
+@router.post("/{organization_id}/realtime-token")
+async def realtime_token(organization_id:UUID,request:Request,principal:Principal=Depends(get_current_principal),
+    tenant:TenantContext=Depends(require_api_action("workflow.realtime.token")),
+    connection:asyncpg.Connection=Depends(get_connection)):
+    _assert_tenant(tenant,organization_id)
+    settings=request.app.state.settings
+    secret=settings.supabase_jwt_secret
+    if secret is None:
+        raise APIError(503,"realtime_token_not_configured","SUPABASE_JWT_SECRET must be configured server-side before private Realtime subscriptions can connect.")
+    now=int(datetime.now(timezone.utc).timestamp())
+    issuer=settings.supabase_jwt_issuer or str(settings.supabase_url).rstrip("/")+"/auth/v1"
+    token=jwt.encode({"aud":"authenticated","role":"authenticated","sub":str(principal.user_id),
+        "iat":now,"exp":now+300,"iss":issuer,"session_id":str(principal.session_id),
+        "app_metadata":{"provider":"salesx-bff"},"user_metadata":{}},
+        secret.get_secret_value(),algorithm="HS256")
+    return {"access_token":token,"expires_in":300,
+        "topics":[f"tenant:{organization_id}:user:{principal.user_id}:notifications",
+                  f"tenant:{organization_id}:user:{principal.user_id}:workflow"]}
+
+
 
 
 @router.get("/{organization_id}/notifications")
