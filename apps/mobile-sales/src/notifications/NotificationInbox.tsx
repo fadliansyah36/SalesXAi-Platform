@@ -1,9 +1,11 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {AppState,Pressable} from "react-native";
 import {createWorkflowApi} from "@salesx-ai/api-client";
+import {useMobileSalesAuth} from "../auth/useMobileSalesAuth";
+import {useMobileSalesRealtime} from "../realtime/useMobileSalesRealtime";
 import {NativeInline,NativeStack,NativeSurface,NativeText,useNativeTheme} from "@salesx-ai/design-system/native";
 
-type AuthProps={status:string;apiClient:any;activeOrganizationId:string|null;canPerformApiAction:(id:any)=>boolean;contextEpoch?:number;};
+type AuthProps=ReturnType<typeof useMobileSalesAuth>;
 type Item={id:string;category:string;title:string;body:string;read_at:string|null;created_at:string;action_url:string|null;};
 
 export function NotificationInbox({auth}:{auth:AuthProps}){
@@ -26,6 +28,7 @@ export function NotificationInbox({auth}:{auth:AuthProps}){
   const timer=setInterval(()=>{if(AppState.currentState==="active")void refresh();},30_000);
   return()=>{subscription.remove();clearInterval(timer);};
  },[auth.status,auth.activeOrganizationId,auth.contextEpoch,refresh]);
+ const realtime=useMobileSalesRealtime(auth,()=>{void refresh();});
  const markRead=async(id:string)=>{
   if(!api)return;
   try{await api.markNotificationRead(id);setItems(current=>current.map(item=>item.id===id?{...item,read_at:new Date().toISOString()}:item));}
@@ -35,7 +38,7 @@ export function NotificationInbox({auth}:{auth:AuthProps}){
  return <NativeSurface elevation="sm" radius="2xl" style={{padding:18}}>
   <NativeStack gap="3">
    <NativeInline style={{justifyContent:"space-between",alignItems:"center"}}>
-    <NativeStack gap="0"><NativeText variant="title" weight="bold">Notifikasi</NativeText><NativeText variant="caption" color={colors.textSecondary}>Inbox akun pada organisasi aktif</NativeText></NativeStack>
+    <NativeStack gap="0"><NativeText variant="title" weight="bold">Notifikasi</NativeText><NativeText variant="caption" color={colors.textSecondary}>Inbox akun · {realtime.connected?"Realtime aktif":"polling fallback"}</NativeText></NativeStack>
     <Pressable onPress={()=>void refresh()} accessibilityRole="button"><NativeText color={colors.primary}>{busy?"Memuat…":"Refresh"}</NativeText></Pressable>
    </NativeInline>
    {error&&<NativeText color="#B91C1C">{error}</NativeText>}
