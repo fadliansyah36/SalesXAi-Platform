@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Literal
 from uuid import UUID
 
 import asyncpg
@@ -20,7 +20,6 @@ from app.services.smart_reward import smart_reward_service
 from app.services.smart_reward_approval import smart_reward_approval_service
 from app.schemas.smart_reward import RewardRedemptionDecision, RewardApprovalDecision
 from app.services.smart_team import smart_team_service
-from app.schemas.smart_team import VisitAssign, VisitCancel
 
 
 class StrictInput(BaseModel):
@@ -36,6 +35,17 @@ class NotificationCreateInput(StrictInput):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class SmartTeamVisitAssignInput(StrictInput):
+    visit_id: UUID
+    sales_profile_id: UUID
+    idempotency_key: str = Field(min_length=8, max_length=128)
+
+
+class SmartTeamVisitCancelInput(StrictInput):
+    visit_id: UUID
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class OrderIdInput(StrictInput):
     order_id: UUID
 
@@ -45,7 +55,7 @@ class OrderCancelInput(OrderIdInput):
 
 
 class OrderDecisionInput(OrderIdInput):
-    decision: str
+    decision: Literal["approved", "rejected", "revision_requested"]
     reason: str | None = Field(default=None, max_length=1000)
 
 
@@ -54,14 +64,14 @@ class RedemptionIdInput(StrictInput):
 
 
 class RedemptionDecisionInput(RedemptionIdInput):
-    decision: str
+    decision: Literal["approved", "rejected"]
     reason: str | None = Field(default=None, max_length=1000)
 
 
 class RewardApprovalDecisionInput(StrictInput):
     approval_id: UUID
-    decision: str
-    reason: str = Field(min_length=3, max_length=1000)
+    decision: Literal["approved", "rejected"]
+    reason: str = Field(min_length=5, max_length=1000)
 
 
 @dataclass(frozen=True)
