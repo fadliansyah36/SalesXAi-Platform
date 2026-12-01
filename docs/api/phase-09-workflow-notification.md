@@ -84,4 +84,4 @@ The transactional outbox stores `event_type`, positive `schema_version`, `organi
 
 ## Provider configuration
 
-Provider interfaces and SMTP/Web Push adapters are in `services/api/app/services/notification_providers.py`; environment fields are defined in `services/api/app/config.py`. Required production credentials are intentionally not fabricated or committed. See `services/notification-worker/README.md` for the provider environment contract and existing-service runtime boundary.
+Provider interfaces and SMTP, Gmail API OAuth2 and Web Push adapters are in `services/api/app/services/notification_providers.py`; environment fields are defined in `services/api/app/config.py`. Set `NOTIFICATION_EMAIL_PROVIDER=gmail_oauth` only when the four Google OAuth variables are supplied. SMTP remains the default. Required production credentials are intentionally not fabricated or committed. See `services/notification-worker/README.md` for the provider environment contract and existing-service runtime boundary.

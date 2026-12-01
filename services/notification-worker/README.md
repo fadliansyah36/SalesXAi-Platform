@@ -14,7 +14,7 @@ Phase 09 uses the existing FastAPI process and the existing `salesx-api` Railway
 
 ## Provider adapters and environment schema
 
-Provider interfaces live in `services/api/app/services/notification_providers.py`. SMTP and Web Push adapters are provider-neutral implementations behind `NotificationProvider`. No provider secret is committed or fabricated.
+Provider interfaces live in `services/api/app/services/notification_providers.py`. SMTP, Gmail API OAuth2 and Web Push adapters are provider-neutral implementations behind `NotificationProvider`. Select SMTP by default; Gmail OAuth requires the four Google OAuth variables and `NOTIFICATION_EMAIL_PROVIDER=gmail_oauth`. No provider secret is committed or fabricated.
 
 | Variable | Purpose |
 |---|---|
