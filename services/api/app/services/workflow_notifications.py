@@ -219,6 +219,9 @@ async def list_approvals(connection: asyncpg.Connection, organization_id: UUID, 
 async def decide_approval(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, approval_id: UUID, decision: str, note: str | None, correlation_id: str | None = None) -> dict[str, Any]:
     if decision not in {"approved","rejected"}:
         raise APIError(422,"invalid_approval_decision","Decision must be approved or rejected.")
+    if not isinstance(note,str) or len(note.strip())<3:
+        raise APIError(422,"approval_reason_required","A meaningful decision reason is required.")
+    note=note.strip()
     async with connection.transaction():
         row=await connection.fetchrow(
             """update public.approval_records set status=$4,decision_payload=$5::jsonb,
