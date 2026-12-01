@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {createWorkflowApi} from "@salesx-ai/api-client";
+import type {DeadLetterHistory} from "@salesx-ai/api-contracts";
 import type {ApprovalRecord,DeadLetterRecord,ScheduledJobExecution,ScheduledJobSummary,WorkflowActionDescriptor,WorkflowDefinitionSummary,WorkflowRunSummary,WorkflowRunDetail,ApprovalDetail} from "@salesx-ai/api-client";
 import {useSalesXAuth} from "@/components/providers/AppProviders";
 import {useSalesXRealtime} from "@/components/realtime/useSalesXRealtime";
