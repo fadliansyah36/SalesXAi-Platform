@@ -529,7 +529,15 @@ export interface WebPushUnsubscribePayload {endpoint_hash:string;}
 export interface WorkflowDefinitionCreate { workflow_key:string;name:string;description?:string|null;trigger_type:"manual"|"event"|"schedule";trigger_config?:Record<string,unknown>;definition:{steps:Array<Record<string,unknown>>;[key:string]:unknown}; }
 export interface WorkflowStatusUpdate { status:"active"|"paused"|"archived"; }
 export interface ScheduledJobCreate { job_key:string;job_type:"workflow.trigger"|"notification.create";schedule_kind:"once"|"interval"|"daily"|"weekly"|"monthly";timezone:string;local_time?:string|null;interval_seconds?:number|null;day_of_week?:number|null;day_of_month?:number|null;next_run_at?:ISODateTime|null;parameters:Record<string,unknown>;max_attempts?:number; }
-export interface ScheduledJobSummary { id:UUID;job_key:string;job_type:string;schedule_kind:string;timezone:string;next_run_at:ISODateTime;enabled:boolean;parameters:Record<string,unknown>;created_at:ISODateTime; }
+export interface ScheduledJobSummary {
+  id:UUID;job_key:string;job_type:"workflow.trigger"|"notification.create";
+  schedule_kind:"once"|"interval"|"daily"|"weekly"|"monthly";timezone:string;
+  local_time:string|null;interval_seconds:number|null;day_of_week:number|null;day_of_month:number|null;
+  next_run_at:ISODateTime;retry_at:ISODateTime|null;enabled:boolean;parameters:Record<string,unknown>;
+  attempt_count:number;max_attempts:number;last_run_at:ISODateTime|null;
+  last_status:"completed"|"failed"|"cancelled"|null;last_error_code:string|null;
+  created_at:ISODateTime;updated_at:ISODateTime;
+}
 
 export interface RealtimeTokenResponse {access_token:string;expires_in:number;publishable_key:string;realtime_url:string;topics:string[];}
 
