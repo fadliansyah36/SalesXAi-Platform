@@ -793,6 +793,7 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
     actor_user_id: UUID, resource_type: str, resource_id: UUID, action: str,
     reason: str, idempotency_key: str, correlation_id: str | None = None) -> dict[str, Any]:
     async with connection.transaction():
+        action_metadata: dict[str, Any] = {}
         prior=await connection.fetchrow(
             """select id,action,resource_id from public.dead_letter_action_history
                where organization_id=$1 and idempotency_key=$2""",organization_id,idempotency_key)
@@ -803,6 +804,7 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
                 """select * from public.event_outbox where id=$1 and organization_id=$2
                    and dead_lettered_at is not null and resolved_at is null for update""",resource_id,organization_id)
             if row is None: raise APIError(404,"dead_letter_not_found","The event dead letter is not available.")
+            action_metadata["failure_snapshot"]={"event_type":row["event_type"],"attempts":row["attempts"],"max_attempts":row["max_attempts"],"error_code":row["last_error_code"],"error_message":row["last_error_message"],"correlation_id":row["correlation_id"]}
             if action=="replayed":
                 replay_id=await connection.fetchval(
                     """insert into public.event_outbox(organization_id,event_type,schema_version,aggregate_type,
@@ -822,6 +824,11 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
                 """select id,status from public.workflow_runs where id=$1 and organization_id=$2
                    and status='dead_lettered' and resolved_at is null for update""",resource_id,organization_id)
             if row is None: raise APIError(404,"dead_letter_not_found","The workflow dead letter is not available.")
+            failed_steps=await connection.fetch(
+                """select step_key,attempt_count,max_attempts,last_error_code,last_error_message
+                   from public.workflow_steps where run_id=$1 and organization_id=$2
+                     and status='failed' order by step_order""",resource_id,organization_id)
+            action_metadata["failure_snapshot"]={"status":row["status"],"attempt_count":row["attempt_count"],"max_attempts":row["max_attempts"],"last_error_code":row["last_error_code"],"last_error_message":row["last_error_message"],"failed_steps":[dict(step) for step in failed_steps]}
             if action=="replayed":
                 await connection.execute(
                     """update public.workflow_runs set status='queued',attempt_count=0,dead_lettered_at=null,
@@ -845,6 +852,7 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
                    where e.id=$1 and e.organization_id=$2 and e.status='dead_lettered'
                      and e.resolved_at is null for update of e,j""",resource_id,organization_id)
             if row is None: raise APIError(404,"dead_letter_not_found","The scheduled job dead letter is not available.")
+            action_metadata["failure_snapshot"]={"execution_id":str(row["id"]),"scheduled_job_id":str(row["scheduled_job_id"]),"error_code":row["error_code"],"error_message":row["error_message"],"attempt_count":row["attempt_count"],"started_at":row["started_at"].isoformat() if row["started_at"] else None}
             if action=="replayed":
                 await connection.execute(
                     """update public.scheduled_jobs set enabled=true,attempt_count=0,retry_at=null,
@@ -870,7 +878,7 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
                  actor_user_id,action,reason,correlation_id,idempotency_key,metadata)
                values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)""",
             organization_id,resource_type,resource_id,actor_user_id,action,reason,correlation_id,
-            idempotency_key,json.dumps({"result_id":str(result_id)}))
+            idempotency_key,json.dumps({"result_id":str(result_id),**action_metadata},default=str))
         return {"resource_id":str(result_id),"action":action,"deduplicated":False}
 
 
