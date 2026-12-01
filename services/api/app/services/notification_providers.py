@@ -29,14 +29,14 @@ class SMTPEmailProvider(NotificationProvider):
     provider_key = "smtp"
 
     async def send(self, destination: str, payload: dict[str, Any]) -> DeliveryReceipt:
-        host = os.getenv("SALESX_SMTP_HOST")
-        username = os.getenv("SALESX_SMTP_USERNAME")
-        password = os.getenv("SALESX_SMTP_PASSWORD")
-        sender = os.getenv("SALESX_SMTP_FROM")
+        host = os.getenv("SMTP_HOST")
+        username = os.getenv("SMTP_USERNAME")
+        password = os.getenv("SMTP_PASSWORD")
+        sender = os.getenv("SMTP_FROM_EMAIL")
         if not all((host, sender)):
             raise ProviderNotConfigured("smtp_not_configured")
-        port = int(os.getenv("SALESX_SMTP_PORT", "587"))
-        use_tls = os.getenv("SALESX_SMTP_USE_TLS", "true").lower() == "true"
+        port = int(os.getenv("SMTP_PORT", "587"))
+        use_tls = os.getenv("SMTP_STARTTLS", "true").lower() == "true"
         message = EmailMessage()
         message["From"] = sender
         message["To"] = destination
@@ -58,8 +58,8 @@ class WebPushProvider(NotificationProvider):
     provider_key = "web_push"
 
     async def send(self, destination: str, payload: dict[str, Any]) -> DeliveryReceipt:
-        private_key = os.getenv("SALESX_VAPID_PRIVATE_KEY")
-        subject = os.getenv("SALESX_VAPID_SUBJECT")
+        private_key = os.getenv("VAPID_PRIVATE_KEY")
+        subject = os.getenv("VAPID_SUBJECT")
         if not private_key or not subject:
             raise ProviderNotConfigured("web_push_not_configured")
         try:
