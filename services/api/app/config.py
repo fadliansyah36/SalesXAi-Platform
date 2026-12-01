@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     rate_limit_fail_closed: bool = True
     cors_origins: str = ""
     jwt_clock_skew_seconds: int = 30
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_username: str | None = None
@@ -149,6 +152,7 @@ class Settings(BaseSettings):
         "supabase_secret_key",
         "salesx_bff_shared_secret",
         "smtp_password",
+        "vapid_private_key",
         "google_maps_server_api_key",
         "google_maps_places_api_key",
         mode="before",
