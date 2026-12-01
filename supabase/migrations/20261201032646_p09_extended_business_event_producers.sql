@@ -108,48 +108,39 @@ $$;
 revoke all on function private.write_phase09_domain_event() from public,anon,authenticated;
 
 drop trigger if exists p09_smartteam_shifts_outbox on public.smartteam_shifts;
-create trigger p09_smartteam_shifts_outbox
-after insert or update on public.smartteam_shifts
+create trigger p09_smartteam_shifts_outbox after insert or update on public.smartteam_shifts
 for each row execute function private.write_phase09_domain_event('smartteam.shift');
 
 drop trigger if exists p09_smartteam_attendance_events_outbox on public.smartteam_attendance_events;
-create trigger p09_smartteam_attendance_events_outbox
-after insert or update on public.smartteam_attendance_events
+create trigger p09_smartteam_attendance_events_outbox after insert or update on public.smartteam_attendance_events
 for each row execute function private.write_phase09_domain_event('smartteam.attendance');
 
 drop trigger if exists p09_smartteam_visit_events_outbox on public.smartteam_visit_events;
-create trigger p09_smartteam_visit_events_outbox
-after insert or update on public.smartteam_visit_events
+create trigger p09_smartteam_visit_events_outbox after insert or update on public.smartteam_visit_events
 for each row execute function private.write_phase09_domain_event('smartteam.visit.lifecycle');
 
 drop trigger if exists p09_order_status_history_outbox on public.order_status_history;
-create trigger p09_order_status_history_outbox
-after insert or update on public.order_status_history
+create trigger p09_order_status_history_outbox after insert or update on public.order_status_history
 for each row execute function private.write_phase09_domain_event('commerce.order.status');
 
 drop trigger if exists p09_order_returns_outbox on public.order_returns;
-create trigger p09_order_returns_outbox
-after insert or update on public.order_returns
+create trigger p09_order_returns_outbox after insert or update on public.order_returns
 for each row execute function private.write_phase09_domain_event('commerce.order.return');
 
 drop trigger if exists p09_promotions_outbox on public.promotions;
-create trigger p09_promotions_outbox
-after insert or update on public.promotions
+create trigger p09_promotions_outbox after insert or update on public.promotions
 for each row execute function private.write_phase09_domain_event('commerce.promotion');
 
 drop trigger if exists p09_promotion_redemptions_outbox on public.promotion_redemptions;
-create trigger p09_promotion_redemptions_outbox
-after insert or update on public.promotion_redemptions
+create trigger p09_promotion_redemptions_outbox after insert or update on public.promotion_redemptions
 for each row execute function private.write_phase09_domain_event('commerce.promotion.redemption');
 
 drop trigger if exists p09_inventory_balances_outbox on public.inventory_balances;
-create trigger p09_inventory_balances_outbox
-after insert or update on public.inventory_balances
+create trigger p09_inventory_balances_outbox after insert or update on public.inventory_balances
 for each row execute function private.write_phase09_domain_event('smartorder.inventory');
 
 drop trigger if exists p09_reward_points_ledger_outbox on public.reward_points_ledger;
-create trigger p09_reward_points_ledger_outbox
-after insert on public.reward_points_ledger
+create trigger p09_reward_points_ledger_outbox after insert on public.reward_points_ledger
 for each row execute function private.write_phase09_domain_event('smartreward.points.ledger');
 
 commit;
