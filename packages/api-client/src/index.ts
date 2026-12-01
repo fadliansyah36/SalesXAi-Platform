@@ -921,6 +921,7 @@ export function createWorkflowApi(client:SalesXApiClient,organizationId:string){
   markAllNotificationsRead:()=>client.request<{updated_count:number}>(base+"/notifications/read-all",{method:"POST"}),
   notificationPreferences:()=>client.request<import("@salesx-ai/api-contracts").NotificationPreference[]>(base+"/notification-preferences"),
   saveNotificationPreference:(payload:import("@salesx-ai/api-contracts").NotificationPreferenceWrite)=>client.request<import("@salesx-ai/api-contracts").NotificationPreference>(base+"/notification-preferences",{method:"PUT",body:JSON.stringify(payload)}),
+  pushConfig:()=>client.request<import("@salesx-ai/api-contracts").WebPushConfig>(base+"/push-config"),
   subscribeWebPush:(payload:import("@salesx-ai/api-contracts").WebPushSubscriptionPayload)=>client.request<Record<string,unknown>>(base+"/push-subscriptions",{method:"POST",body:JSON.stringify(payload)}),
   unsubscribeWebPush:(payload:import("@salesx-ai/api-contracts").WebPushUnsubscribePayload)=>client.request<Record<string,unknown>>(base+"/push-subscriptions",{method:"DELETE",body:JSON.stringify(payload)}),
   workflowActions:()=>client.request<import("@salesx-ai/api-contracts").WorkflowActionDescriptor[]>(base+"/workflow-actions"),
