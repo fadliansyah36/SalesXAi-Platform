@@ -234,7 +234,7 @@ async def create_workflow_definition(connection:asyncpg.Connection,organization_
         seen.add(step["key"])
         if step["type"]=="action":
             action=step.get("action")
-            registry=await connection.fetchrow("select input_schema,enabled from public.workflow_action_registry where action_key=$1",action)
+            registry=await connection.fetchrow("select version,input_schema,enabled from public.workflow_action_registry where action_key=$1",action)
             if registry is None or not registry["enabled"]:
                 raise APIError(422,"workflow_action_not_registered","The selected action is not enabled in the server registry.")
             errors=list(Draft202012Validator(registry["input_schema"]).iter_errors(step.get("input",{})))
@@ -426,6 +426,7 @@ async def update_workflow_definition(connection: asyncpg.Connection, organizatio
             errors=list(Draft202012Validator(registry["input_schema"]).iter_errors(input_data))
             if errors:
                 raise APIError(422,"workflow_action_input_invalid",errors[0].message[:300])
+            step["action_version"]=registry["version"]
         elif step["type"]=="event":
             event_type=step.get("event_type")
             if not isinstance(event_type,str) or not event_type or len(event_type)>120:
