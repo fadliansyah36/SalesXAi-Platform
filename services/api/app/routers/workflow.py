@@ -210,6 +210,14 @@ async def notification_preferences_save(organization_id:UUID,payload:Notificatio
     return await service.save_preference(connection,organization_id,principal.user_id,payload.model_dump())
 
 
+@router.get("/{organization_id}/push-config")
+async def push_config(organization_id:UUID,request:Request,
+    tenant:TenantContext=Depends(require_api_action("notification.push.config"))):
+    _assert_tenant(tenant,organization_id)
+    settings=request.app.state.settings
+    return {"enabled":bool(settings.vapid_public_key),"public_key":settings.vapid_public_key}
+
+
 @router.post("/{organization_id}/push-subscriptions",status_code=201)
 async def push_subscription_create(organization_id:UUID,payload:WebPushSubscriptionWrite,request:Request,
     principal:Principal=Depends(get_current_principal),tenant:TenantContext=Depends(require_api_action("notification.preferences.manage")),
