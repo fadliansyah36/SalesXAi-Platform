@@ -433,7 +433,7 @@ async def dead_letters_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100)
 
 @router.get("/{organization_id}/dead-letters/{resource_type}/{resource_id}/history")
 async def dead_letter_history(organization_id:UUID,resource_type:Literal["event","workflow_run","scheduled_job"],resource_id:UUID,
-    limit:int=Query(50,ge=1,le=100),tenant:TenantContext=Depends(require_api_action("workflow.dead_letters.read")),
+    limit:int=Query(50,ge=1,le=100),tenant:TenantContext=Depends(require_api_action("workflow.dead_letters.history")),
     connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     return await service.get_dead_letter_history(connection,organization_id,resource_type,resource_id,limit)
