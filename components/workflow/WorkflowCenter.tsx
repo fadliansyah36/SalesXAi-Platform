@@ -49,7 +49,7 @@ export function WorkflowCenter(){
  const api=useMemo(()=>auth.apiClient&&auth.activeOrganizationId?createWorkflowApi(auth.apiClient,auth.activeOrganizationId):null,[auth.apiClient,auth.activeOrganizationId]);
  const [tab,setTab]=useState<Tab>("workflows"),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null);
  const [workflows,setWorkflows]=useState<WorkflowDefinitionSummary[]>([]),[actions,setActions]=useState<WorkflowActionDescriptor[]>([]),[runs,setRuns]=useState<WorkflowRunSummary[]>([]),[jobs,setJobs]=useState<ScheduledJobSummary[]>([]),[approvals,setApprovals]=useState<ApprovalRecord[]>([]),[dead,setDead]=useState<DeadLetterRecord[]>([]);
- const [runDetail,setRunDetail]=useState<WorkflowRunDetail|null>(null),[approvalDetail,setApprovalDetail]=useState<ApprovalDetail|null>(null),[scheduleHistory,setScheduleHistory]=useState<ScheduledJobExecution[]>([]),[deadLetterHistory,setDeadLetterHistory]=useState<Record<string,unknown>|null>(null);
+ const [runDetail,setRunDetail]=useState<WorkflowRunDetail|null>(null),[approvalDetail,setApprovalDetail]=useState<ApprovalDetail|null>(null),[scheduleHistory,setScheduleHistory]=useState<ScheduledJobExecution[]>([]),[deadLetterHistory,setDeadLetterHistory]=useState<DeadLetterHistory|null>(null);
  const [selectedJob,setSelectedJob]=useState<string|null>(null),[selectedApproval,setSelectedApproval]=useState<string|null>(null),[selectedDeadLetter,setSelectedDeadLetter]=useState<string|null>(null);
  const [editingJob,setEditingJob]=useState<string|null>(null);
  const can=(id:string)=>auth.canPerformApiAction(id as Parameters<typeof auth.canPerformApiAction>[0]);
