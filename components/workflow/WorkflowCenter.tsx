@@ -1,10 +1,10 @@
 'use client';
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {createWorkflowApi} from "@salesx-ai/api-client";
+import type {ApprovalRecord,DeadLetterRecord,ScheduledJobExecution,ScheduledJobSummary,WorkflowActionDescriptor,WorkflowDefinitionSummary,WorkflowRunSummary,WorkflowRunDetail,ApprovalDetail} from "@salesx-ai/api-client";
 import {useSalesXAuth} from "@/components/providers/AppProviders";
 import {useSalesXRealtime} from "@/components/realtime/useSalesXRealtime";
 import {WebPushControls} from "@/components/notifications/WebPushControls";
-import type {ApprovalRecord,DeadLetterRecord,ScheduledJobSummary,WorkflowActionDescriptor,WorkflowDefinitionSummary,WorkflowRunSummary,WorkflowRunDetail,ApprovalDetail} from "@salesx-ai/api-contracts";
 
 type Tab="workflows"|"runs"|"schedules"|"approvals"|"deadletters";
 type StepType="action"|"condition"|"approval"|"delay"|"event";
@@ -33,7 +33,7 @@ export function WorkflowCenter(){
  const api=useMemo(()=>auth.apiClient&&auth.activeOrganizationId?createWorkflowApi(auth.apiClient,auth.activeOrganizationId):null,[auth.apiClient,auth.activeOrganizationId]);
  const [tab,setTab]=useState<Tab>("workflows"),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null);
  const [workflows,setWorkflows]=useState<WorkflowDefinitionSummary[]>([]),[actions,setActions]=useState<WorkflowActionDescriptor[]>([]),[runs,setRuns]=useState<WorkflowRunSummary[]>([]),[jobs,setJobs]=useState<ScheduledJobSummary[]>([]),[approvals,setApprovals]=useState<ApprovalRecord[]>([]),[dead,setDead]=useState<DeadLetterRecord[]>([]);
- const [runDetail,setRunDetail]=useState<WorkflowRunDetail|null>(null),[approvalDetail,setApprovalDetail]=useState<ApprovalDetail|null>(null),[scheduleHistory,setScheduleHistory]=useState<Record<string,unknown>[]>([]);
+ const [runDetail,setRunDetail]=useState<WorkflowRunDetail|null>(null),[approvalDetail,setApprovalDetail]=useState<ApprovalDetail|null>(null),[scheduleHistory,setScheduleHistory]=useState<ScheduledJobExecution[]>([]);
  const [selectedJob,setSelectedJob]=useState<string|null>(null),[selectedApproval,setSelectedApproval]=useState<string|null>(null);
  const [editingJob,setEditingJob]=useState<string|null>(null);
  const can=(id:string)=>auth.canPerformApiAction(id as Parameters<typeof auth.canPerformApiAction>[0]);
