@@ -137,7 +137,7 @@ async def list_approvals(connection: asyncpg.Connection, organization_id: UUID, 
     return [dict(row) for row in rows]
 
 
-async def decide_approval(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, approval_id: UUID, decision: str, note: str | None) -> dict[str, Any]:
+async def decide_approval(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, approval_id: UUID, decision: str, note: str | None, correlation_id: str | None = None) -> dict[str, Any]:
     if decision not in {"approved","rejected"}:
         raise APIError(422,"invalid_approval_decision","Decision must be approved or rejected.")
     async with connection.transaction():
@@ -147,10 +147,15 @@ async def decide_approval(connection: asyncpg.Connection, organization_id: UUID,
                where id=$1 and organization_id=$2 and status='pending'
                  and requested_by<>$3 and (assigned_to is null or assigned_to=$3)
                  and (expires_at is null or expires_at>now())
-               returning id,status,decided_by,decided_at,workflow_run_id""",
-            approval_id,organization_id,user_id,decision,json.dumps({"note":note} if note else {}))
+               returning id,status,decided_by,decided_at,workflow_run_id,requested_by""",
+            approval_id,organization_id,user_id,decision,json.dumps({"reason":note} if note else {}))
         if row is None:
             raise APIError(404,"approval_not_actionable","Approval is unavailable, expired, self-requested or assigned to another approver.")
+        await connection.execute(
+            """insert into public.approval_decision_history(organization_id,approval_id,actor_user_id,
+                 action,from_status,to_status,reason,correlation_id)
+               values($1,$2,$3,$4,'pending',$4,$5,$6)""",
+            organization_id,approval_id,user_id,decision,note,correlation_id)
         if row["workflow_run_id"] is not None:
             await connection.execute(
                 """update public.workflow_steps set status=case when $2='approved' then 'completed' else 'failed' end,
@@ -159,9 +164,11 @@ async def decide_approval(connection: asyncpg.Connection, organization_id: UUID,
                 row["workflow_run_id"],decision)
             await connection.execute(
                 """update public.workflow_runs set status=case when $2='approved' then 'queued' else 'failed' end,
-                     available_at=now(),updated_at=now(),last_error_code=case when $2='rejected' then 'approval_rejected' else null end
-                   where id=$1 and organization_id=$3 and status='waiting_approval'""",
-                row["workflow_run_id"],decision,organization_id)
+                     available_at=now(),updated_at=now(),lease_owner=null,lease_expires_at=null,
+                     last_error_code=case when $2='rejected' then 'approval_rejected' else null end,
+                     last_error_message=case when $2='rejected' then $3 else null end
+                   where id=$1 and organization_id=$4 and status='waiting_approval'""",
+                row["workflow_run_id"],decision,note,organization_id)
         return dict(row)
 
 
@@ -171,18 +178,30 @@ async def create_workflow_definition(connection:asyncpg.Connection,organization_
     if not isinstance(steps,list) or not 1<=len(steps)<=100:
         raise APIError(422,"invalid_workflow_definition","A workflow must define between 1 and 100 steps.")
     seen=set()
+    from jsonschema import Draft202012Validator
     for step in steps:
         if not isinstance(step,dict) or not isinstance(step.get("key"),str) or step.get("type") not in {"action","condition","approval","delay","event"}:
             raise APIError(422,"invalid_workflow_step","Each step requires a unique key and supported type.")
         if step["key"] in seen: raise APIError(422,"duplicate_workflow_step","Workflow step keys must be unique.")
         seen.add(step["key"])
-        if step["type"]=="action" and step.get("action") not in {"notification.create"}:
-            raise APIError(422,"workflow_action_not_allowed","Only registered server-side workflow actions may be used.")
-        if step["type"]=="event" and not isinstance(step.get("event_type"),str):
-            raise APIError(422,"workflow_event_type_required","Event steps require event_type.")
+        if step["type"]=="action":
+            action=step.get("action")
+            registry=await connection.fetchrow("select input_schema,enabled from public.workflow_action_registry where action_key=$1",action)
+            if registry is None or not registry["enabled"]:
+                raise APIError(422,"workflow_action_not_registered","The selected action is not enabled in the server registry.")
+            errors=list(Draft202012Validator(registry["input_schema"]).iter_errors(step.get("input",{})))
+            if errors: raise APIError(422,"workflow_action_input_invalid",errors[0].message[:300])
+        if step["type"]=="delay":
+            seconds=step.get("delay_seconds",0)
+            if not isinstance(seconds,int) or not 0<=seconds<=2592000:
+                raise APIError(422,"workflow_delay_out_of_range","Delay must be between 0 and 30 days.")
+        if step["type"]=="event":
+            event_type=step.get("event_type")
+            if not isinstance(event_type,str) or not event_type or len(event_type)>120:
+                raise APIError(422,"workflow_event_type_required","Event steps require a valid event_type.")
     if payload["trigger_type"]=="event":
         event_type=payload.get("trigger_config",{}).get("event_type")
-        if not isinstance(event_type,str) or not event_type:
+        if not isinstance(event_type,str) or not event_type or len(event_type)>120:
             raise APIError(422,"workflow_trigger_event_required","Event-triggered workflows require trigger_config.event_type.")
     row=await connection.fetchrow(
         """with next_version as (
@@ -214,7 +233,7 @@ async def list_scheduled_jobs(connection:asyncpg.Connection,organization_id:UUID
     rows=await connection.fetch(
         """select id,job_key,job_type,schedule_kind,timezone,local_time,interval_seconds,day_of_week,day_of_month,
                   next_run_at,retry_at,enabled,parameters,attempt_count,max_attempts,last_run_at,last_status,last_error_code,created_at,updated_at
-           from public.scheduled_jobs where organization_id=$1 order by next_run_at,id limit $2""",organization_id,limit)
+           from public.scheduled_jobs where organization_id=$1 and archived_at is null order by next_run_at,id limit $2""",organization_id,limit)
     return [dict(row) for row in rows]
 
 
@@ -249,10 +268,10 @@ async def create_scheduled_job(connection:asyncpg.Connection,organization_id:UUI
     return dict(row)
 
 
-async def set_scheduled_job_enabled(connection:asyncpg.Connection,organization_id:UUID,job_id:UUID,enabled:bool)->dict[str,Any]:
+async def set_scheduled_job_enabled(connection:asyncpg.Connection,organization_id:UUID,job_id:UUID,enabled:bool,user_id:UUID|None=None)->dict[str,Any]:
     row=await connection.fetchrow(
         """update public.scheduled_jobs set enabled=$3,lease_owner=null,lease_expires_at=null,updated_at=now()
-           where id=$1 and organization_id=$2 returning id,enabled,updated_at""",job_id,organization_id,enabled)
+           where id=$1 and organization_id=$2 and archived_at is null returning id,enabled,updated_at""",job_id,organization_id,enabled)
     if row is None: raise APIError(404,"scheduled_job_not_found","Scheduled job was not found.")
     return dict(row)
 
