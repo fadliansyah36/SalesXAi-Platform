@@ -464,6 +464,20 @@ async def update_scheduled_job(connection: asyncpg.Connection, organization_id: 
         raise APIError(422,"day_of_week_required","Weekly schedules require day_of_week.")
     if payload["schedule_kind"]=="monthly" and payload.get("day_of_month") is None:
         raise APIError(422,"day_of_month_required","Monthly schedules require day_of_month.")
+    existing=await connection.fetchrow("select job_type from public.scheduled_jobs where id=$1 and organization_id=$2 and archived_at is null",job_id,organization_id)
+    if existing is None: raise APIError(404,"scheduled_job_not_found","The scheduled job is not available.")
+    params=payload.get("parameters",{})
+    if existing["job_type"]=="workflow.trigger":
+        try: workflow_uuid=UUID(str(params.get("workflow_id")))
+        except (ValueError,TypeError) as exc: raise APIError(422,"workflow_id_required","workflow.trigger requires a valid workflow_id.") from exc
+        active=await connection.fetchval("select exists(select 1 from public.workflow_definitions where id=$1 and organization_id=$2 and status='active')",workflow_uuid,organization_id)
+        if not active: raise APIError(422,"workflow_not_active","Scheduled workflow must reference an active definition in this tenant.")
+    elif existing["job_type"]=="notification.create":
+        try: recipient=UUID(str(params.get("recipient_user_id")))
+        except (ValueError,TypeError) as exc: raise APIError(422,"recipient_required","notification.create requires recipient_user_id.") from exc
+        member=await connection.fetchval("select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",organization_id,recipient)
+        if not member or not isinstance(params.get("title"),str) or not params["title"].strip():
+            raise APIError(422,"notification_parameters_invalid","Notification job requires an active tenant recipient and title.")
     row=await connection.fetchrow(
         """update public.scheduled_jobs set job_key=$3,schedule_kind=$4,timezone=$5,local_time=$6,
              interval_seconds=$7,day_of_week=$8,day_of_month=$9,next_run_at=$10,parameters=$11::jsonb,
