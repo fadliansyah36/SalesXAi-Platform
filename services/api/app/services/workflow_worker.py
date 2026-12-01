@@ -327,13 +327,14 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
                         action_input={key:value for key,value in data.items() if key not in {"key","type","action"}}
                     if run["actor_user_id"] is None:
                         raise ValueError("workflow_action_requires_actor")
-                    receipt_key=f"workflow:{run['id']}:{step['step_key']}:{action}"
+                    action_version=int(data.get("action_version",1))
+                    receipt_key=f"workflow:{run['id']}:{step['step_key']}:{action}:v{action_version}"
                     receipt=await connection.fetchrow(
                         """insert into public.workflow_action_execution_receipts
-                           (organization_id,workflow_run_id,workflow_step_id,action_key,actor_user_id,idempotency_key,status,input)
-                           values($1,$2,$3,$4,$5,$6,'running',$7::jsonb)
+                           (organization_id,workflow_run_id,workflow_step_id,action_key,action_version,actor_user_id,idempotency_key,status,input)
+                           values($1,$2,$3,$4,$5,$6,$7,'running',$8::jsonb)
                            on conflict(organization_id,idempotency_key) do nothing returning id""",
-                        run["organization_id"],run["id"],step["id"],action,run["actor_user_id"],
+                        run["organization_id"],run["id"],step["id"],action,action_version,run["actor_user_id"],
                         receipt_key,json.dumps(action_input))
                     if receipt is None:
                         existing=await connection.fetchrow(
@@ -345,7 +346,7 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
                             raise ValueError("workflow_action_receipt_incomplete")
                     else:
                         action_result=await execute_registered_action(
-                            connection,run["organization_id"],run["actor_user_id"],action,action_input)
+                            connection,run["organization_id"],run["actor_user_id"],action,action_input,action_version)
                         await connection.execute(
                             "update public.workflow_action_execution_receipts set status='succeeded',output=$2::jsonb,completed_at=now() where id=$1",
                             receipt["id"],json.dumps(action_result,default=str))
