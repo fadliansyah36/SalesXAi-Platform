@@ -530,3 +530,5 @@ export interface WorkflowDefinitionCreate { workflow_key:string;name:string;desc
 export interface WorkflowStatusUpdate { status:"active"|"paused"|"archived"; }
 export interface ScheduledJobCreate { job_key:string;job_type:"workflow.trigger"|"notification.create";schedule_kind:"once"|"interval"|"daily"|"weekly"|"monthly";timezone:string;local_time?:string|null;interval_seconds?:number|null;day_of_week?:number|null;day_of_month?:number|null;next_run_at?:ISODateTime|null;parameters:Record<string,unknown>;max_attempts?:number; }
 export interface ScheduledJobSummary { id:UUID;job_key:string;job_type:string;schedule_kind:string;timezone:string;next_run_at:ISODateTime;enabled:boolean;parameters:Record<string,unknown>;created_at:ISODateTime; }
+
+export interface RealtimeTokenResponse {access_token:string;expires_in:number;topics:string[];}
