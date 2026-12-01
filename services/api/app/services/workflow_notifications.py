@@ -265,3 +265,401 @@ async def mark_all_notifications_read(connection:asyncpg.Connection,organization
              returning id
            ) select count(*)::int as updated_count from updated""",organization_id,user_id)
     return {"updated_count":row["updated_count"]}
+
+
+async def create_notification(connection: asyncpg.Connection, organization_id: UUID,
+    recipient_user_id: UUID, category: str, title: str, body: str = "",
+    action_url: str | None = None, metadata: dict[str, Any] | None = None) -> UUID | None:
+    from urllib.parse import urlsplit
+    if action_url:
+        parsed=urlsplit(action_url)
+        if parsed.scheme or parsed.netloc or not action_url.startswith("/") or action_url.startswith("//"):
+            raise APIError(422,"notification_action_url_invalid","Notification action URLs must be relative application paths.")
+    member=await connection.fetchval(
+        "select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",
+        organization_id,recipient_user_id)
+    if not member:
+        raise APIError(422,"notification_recipient_not_in_tenant","The recipient must be an active member of this organization.")
+    preference=await connection.fetchrow(
+        """select in_app_enabled,email_enabled,push_enabled from public.notification_preferences
+           where organization_id=$1 and user_id=$2 and event_category=$3""",
+        organization_id,recipient_user_id,category)
+    channels={"in_app":True,"email":False,"push":False}
+    if preference:
+        channels={"in_app":preference["in_app_enabled"],"email":preference["email_enabled"],"push":preference["push_enabled"]}
+    if not any(channels.values()):
+        return None
+    async with connection.transaction():
+        notification_id=await connection.fetchval(
+            """insert into public.notifications(organization_id,recipient_user_id,category,title,body,action_url,metadata)
+               values($1,$2,$3,$4,$5,$6,$7::jsonb) returning id""",
+            organization_id,recipient_user_id,category,title,body,action_url,json.dumps(metadata or {}))
+        if channels["in_app"]:
+            await connection.execute(
+                """insert into public.notification_deliveries(organization_id,notification_id,channel,status,
+                     provider_key,payload,idempotency_key,sent_at,updated_at)
+                   values($1,$2,'in_app','sent','in_app',$3::jsonb,$4,now(),now())
+                   on conflict(notification_id,channel) do nothing""",
+                organization_id,notification_id,json.dumps({"title":title,"body":body}),
+                f"notification:{notification_id}:in_app")
+        for channel,provider in (("email","smtp"),("push","web_push")):
+            if channels[channel]:
+                await connection.execute(
+                    """insert into public.notification_deliveries(organization_id,notification_id,channel,status,
+                         provider_key,payload,idempotency_key,updated_at)
+                       values($1,$2,$3,'queued',$4,$5::jsonb,$6,now())
+                       on conflict(notification_id,channel) do nothing""",
+                    organization_id,notification_id,channel,provider,
+                    json.dumps({"title":title,"body":body,"action_url":action_url,"metadata":metadata or {}}),
+                    f"notification:{notification_id}:{channel}")
+    return notification_id
+
+
+async def get_workflow_run(connection: asyncpg.Connection, organization_id: UUID,
+    user_id: UUID, run_id: UUID) -> dict[str, Any]:
+    run=await connection.fetchrow(
+        """select r.*,d.workflow_key,d.name,d.version as current_definition_version
+           from public.workflow_runs r join public.workflow_definitions d on d.id=r.definition_id
+           where r.id=$1 and r.organization_id=$2 and (r.actor_user_id=$3 or exists(
+             select 1 from public.user_role_assignments a where a.user_id=$3 and a.membership_id is not null
+               and a.revoked_at is null and a.starts_at<=now() and (a.expires_at is null or a.expires_at>now())
+               and a.scope_type in ('tenant','platform')))""",run_id,organization_id,user_id)
+    if run is None:
+        raise APIError(404,"workflow_run_not_found","The workflow run is not available in this tenant scope.")
+    steps=await connection.fetch(
+        """select id,step_key,step_order,step_type,status,input,output,attempt_count,max_attempts,
+                  started_at,completed_at,retry_at,last_error_code,last_error_message
+           from public.workflow_steps where run_id=$1 and organization_id=$2 order by step_order""",
+        run_id,organization_id)
+    return {"run":dict(run),"steps":[dict(row) for row in steps]}
+
+
+async def update_workflow_definition(connection: asyncpg.Connection, organization_id: UUID,
+    user_id: UUID, workflow_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:
+    definition=payload["definition"]
+    steps=definition.get("steps")
+    if not isinstance(steps,list) or not 1<=len(steps)<=100:
+        raise APIError(422,"invalid_workflow_definition","A workflow must define between 1 and 100 steps.")
+    seen=set()
+    for step in steps:
+        if not isinstance(step,dict) or not isinstance(step.get("key"),str) or step.get("type") not in {"action","condition","approval","delay","event"}:
+            raise APIError(422,"invalid_workflow_step","Each workflow step requires a unique key and supported type.")
+        if step["key"] in seen:
+            raise APIError(422,"duplicate_workflow_step","Workflow step keys must be unique.")
+        seen.add(step["key"])
+        if step["type"]=="action":
+            action=step.get("action")
+            registry=await connection.fetchrow("select input_schema,enabled from public.workflow_action_registry where action_key=$1",action)
+            if registry is None or not registry["enabled"]:
+                raise APIError(422,"workflow_action_not_registered","The selected action is not enabled in the server registry.")
+            from jsonschema import Draft202012Validator
+            input_data=step.get("input",{})
+            errors=list(Draft202012Validator(registry["input_schema"]).iter_errors(input_data))
+            if errors:
+                raise APIError(422,"workflow_action_input_invalid",errors[0].message[:300])
+        elif step["type"]=="event":
+            event_type=step.get("event_type")
+            if not isinstance(event_type,str) or not event_type or len(event_type)>120:
+                raise APIError(422,"workflow_event_type_required","Event steps require a valid event_type.")
+    row=await connection.fetchrow(
+        """update public.workflow_definitions set name=$4,description=$5,trigger_type=$6,
+             trigger_config=$7::jsonb,definition=$8::jsonb,updated_by=$3,updated_at=now()
+           where id=$1 and organization_id=$2 and status='draft'
+           returning id,workflow_key,version,name,description,trigger_type,trigger_config,definition,status,updated_at""",
+        workflow_id,organization_id,user_id,payload["name"],payload.get("description"),
+        payload["trigger_type"],json.dumps(payload.get("trigger_config",{})),json.dumps(definition))
+    if row is None:
+        raise APIError(409,"workflow_definition_not_editable","Only a draft workflow version can be edited.")
+    return dict(row)
+
+
+async def list_workflow_action_registry(connection: asyncpg.Connection) -> list[dict[str, Any]]:
+    rows=await connection.fetch(
+        """select action_key,version,description,required_permission,input_schema,output_schema
+           from public.workflow_action_registry where enabled order by action_key""")
+    return [dict(row) for row in rows]
+
+
+async def update_scheduled_job(connection: asyncpg.Connection, organization_id: UUID,
+    user_id: UUID, job_id: UUID, payload: dict[str, Any]) -> dict[str, Any]:
+    from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
+    try:
+        ZoneInfo(payload["timezone"])
+    except ZoneInfoNotFoundError as exc:
+        raise APIError(422,"invalid_timezone","A valid IANA timezone is required.") from exc
+    if payload["schedule_kind"]=="interval" and not payload.get("interval_seconds"):
+        raise APIError(422,"interval_seconds_required","Interval schedules require interval_seconds.")
+    if payload["schedule_kind"] in {"daily","weekly","monthly"} and payload.get("local_time") is None:
+        raise APIError(422,"local_time_required","Calendar schedules require local_time.")
+    if payload["schedule_kind"]=="weekly" and payload.get("day_of_week") is None:
+        raise APIError(422,"day_of_week_required","Weekly schedules require day_of_week.")
+    if payload["schedule_kind"]=="monthly" and payload.get("day_of_month") is None:
+        raise APIError(422,"day_of_month_required","Monthly schedules require day_of_month.")
+    row=await connection.fetchrow(
+        """update public.scheduled_jobs set job_key=$3,schedule_kind=$4,timezone=$5,local_time=$6,
+             interval_seconds=$7,day_of_week=$8,day_of_month=$9,next_run_at=$10,parameters=$11::jsonb,
+             max_attempts=$12,updated_by=$13,retry_at=null,attempt_count=0,last_error_code=null,
+             last_error_message=null,updated_at=now()
+           where id=$1 and organization_id=$2 and archived_at is null
+           returning id,job_key,job_type,schedule_kind,timezone,local_time,interval_seconds,day_of_week,
+             day_of_month,next_run_at,enabled,parameters,max_attempts,updated_at""",
+        job_id,organization_id,payload["job_key"],payload["schedule_kind"],payload["timezone"],
+        payload.get("local_time"),payload.get("interval_seconds"),payload.get("day_of_week"),
+        payload.get("day_of_month"),payload["next_run_at"],json.dumps(payload.get("parameters",{})),
+        payload.get("max_attempts",8),user_id)
+    if row is None:
+        raise APIError(404,"scheduled_job_not_found","The scheduled job is not available.")
+    return dict(row)
+
+
+async def archive_scheduled_job(connection: asyncpg.Connection, organization_id: UUID,
+    job_id: UUID, user_id: UUID) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """update public.scheduled_jobs set enabled=false,archived_at=now(),updated_by=$3,
+             lease_owner=null,lease_expires_at=null,updated_at=now()
+           where id=$1 and organization_id=$2 and archived_at is null returning id,archived_at""",
+        job_id,organization_id,user_id)
+    if row is None:
+        raise APIError(404,"scheduled_job_not_found","The scheduled job is not available.")
+    return dict(row)
+
+
+async def run_scheduled_job_now(connection: asyncpg.Connection, organization_id: UUID,
+    job_id: UUID, user_id: UUID) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """update public.scheduled_jobs set enabled=true,next_run_at=now(),retry_at=null,
+             manual_run_requested_at=now(),updated_by=$3,updated_at=now()
+           where id=$1 and organization_id=$2 and archived_at is null returning id,next_run_at,enabled""",
+        job_id,organization_id,user_id)
+    if row is None:
+        raise APIError(404,"scheduled_job_not_found","The scheduled job is not available.")
+    return dict(row)
+
+
+async def list_scheduled_job_executions(connection: asyncpg.Connection, organization_id: UUID,
+    job_id: UUID, limit: int) -> list[dict[str, Any]]:
+    rows=await connection.fetch(
+        """select id,idempotency_key,status,attempt_count,started_at,completed_at,result,
+                  error_code,error_message,worker_id,correlation_id
+           from public.scheduled_job_executions where organization_id=$1 and scheduled_job_id=$2
+           order by started_at desc limit $3""",organization_id,job_id,limit)
+    return [dict(row) for row in rows]
+
+
+async def approval_detail(connection: asyncpg.Connection, organization_id: UUID,
+    user_id: UUID, approval_id: UUID) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """select * from public.approval_records where id=$1 and organization_id=$2
+           and (requested_by=$3 or assigned_to=$3 or decided_by=$3)""",approval_id,organization_id,user_id)
+    if row is None:
+        raise APIError(404,"approval_not_found","The approval is not available in this user scope.")
+    history=await connection.fetch(
+        """select id,actor_user_id,action,from_status,to_status,reason,delegated_to,correlation_id,created_at
+           from public.approval_decision_history where organization_id=$1 and approval_id=$2 order by created_at""",
+        organization_id,approval_id)
+    return {"approval":dict(row),"history":[dict(item) for item in history]}
+
+
+async def delegate_approval(connection: asyncpg.Connection, organization_id: UUID,
+    actor_user_id: UUID, approval_id: UUID, delegate_user_id: UUID, reason: str,
+    correlation_id: str | None = None) -> dict[str, Any]:
+    async with connection.transaction():
+        member=await connection.fetchval(
+            "select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",
+            organization_id,delegate_user_id)
+        if not member or delegate_user_id==actor_user_id:
+            raise APIError(422,"approval_delegate_invalid","Delegate must be a different active member of this organization.")
+        row=await connection.fetchrow(
+            """update public.approval_records set assigned_to=$4,delegated_from=$3,updated_at=now()
+               where id=$1 and organization_id=$2 and status in ('pending','revision_requested')
+                 and (assigned_to=$3 or assigned_to is null) and requested_by<>$3
+               returning id,status,assigned_to,requested_by""",
+            approval_id,organization_id,actor_user_id,delegate_user_id)
+        if row is None:
+            raise APIError(409,"approval_not_delegatable","The approval is not pending or is not assigned to the current user.")
+        await connection.execute(
+            """insert into public.approval_decision_history(organization_id,approval_id,actor_user_id,action,
+                 from_status,to_status,reason,delegated_to,correlation_id)
+               values($1,$2,$3,'delegated',$4,$4,$5,$6,$7)""",
+            organization_id,approval_id,actor_user_id,row["status"],reason,delegate_user_id,correlation_id)
+        return dict(row)
+
+
+async def request_approval_revision(connection: asyncpg.Connection, organization_id: UUID,
+    actor_user_id: UUID, approval_id: UUID, reason: str, correlation_id: str | None = None) -> dict[str, Any]:
+    async with connection.transaction():
+        row=await connection.fetchrow(
+            """update public.approval_records set status='revision_requested',decision_payload=$4::jsonb,
+                 decided_by=$3,decided_at=now(),revision_count=revision_count+1,updated_at=now()
+               where id=$1 and organization_id=$2 and status='pending' and requested_by<>$3
+                 and (assigned_to is null or assigned_to=$3) and (expires_at is null or expires_at>now())
+               returning id,status,workflow_run_id,requested_by""",
+            approval_id,organization_id,actor_user_id,json.dumps({"reason":reason}))
+        if row is None:
+            raise APIError(404,"approval_not_actionable","Approval is unavailable, expired, self-requested or assigned to another approver.")
+        await connection.execute(
+            """insert into public.approval_decision_history(organization_id,approval_id,actor_user_id,action,
+                 from_status,to_status,reason,correlation_id)
+               values($1,$2,$3,'revision_requested','pending','revision_requested',$4,$5)""",
+            organization_id,approval_id,actor_user_id,reason,correlation_id)
+        return dict(row)
+
+
+async def resubmit_approval(connection: asyncpg.Connection, organization_id: UUID,
+    actor_user_id: UUID, approval_id: UUID, request_payload: dict[str, Any],
+    correlation_id: str | None = None) -> dict[str, Any]:
+    async with connection.transaction():
+        row=await connection.fetchrow(
+            """update public.approval_records set status='pending',request_payload=$4::jsonb,
+                 decision_payload=null,decided_by=null,decided_at=null,updated_at=now()
+               where id=$1 and organization_id=$2 and requested_by=$3 and status='revision_requested'
+               returning id,status,assigned_to""",
+            approval_id,organization_id,actor_user_id,json.dumps(request_payload))
+        if row is None:
+            raise APIError(409,"approval_not_resubmittable","Only the requester can resubmit a revision-requested approval.")
+        await connection.execute(
+            """insert into public.approval_decision_history(organization_id,approval_id,actor_user_id,action,
+                 from_status,to_status,reason,correlation_id)
+               values($1,$2,$3,'resubmitted','revision_requested','pending','Requester resubmitted revised details',$4)""",
+            organization_id,approval_id,actor_user_id,correlation_id)
+        return dict(row)
+
+
+async def list_dead_letters(connection: asyncpg.Connection, organization_id: UUID, limit: int) -> list[dict[str, Any]]:
+    events=await connection.fetch(
+        """select id,'event'::text as resource_type,event_type as title,aggregate_type,aggregate_id,
+             attempts as retry_count,max_attempts,last_error_code as error_code,last_error_message as error_message,
+             correlation_id,payload,occurred_at as failed_at,resolved_at
+           from public.event_outbox where organization_id=$1 and dead_lettered_at is not null
+             and resolved_at is null order by dead_lettered_at desc limit $2""",organization_id,limit)
+    runs=await connection.fetch(
+        """select id,'workflow_run'::text as resource_type,d.name as title,d.workflow_key as aggregate_type,
+             id as aggregate_id,attempt_count as retry_count,max_attempts,last_error_code as error_code,
+             last_error_message as error_message,correlation_id,input as payload,updated_at as failed_at,resolved_at
+           from public.workflow_runs r join public.workflow_definitions d on d.id=r.definition_id
+           where r.organization_id=$1 and r.status='dead_lettered' and r.resolved_at is null
+           order by r.updated_at desc limit $2""",organization_id,limit)
+    jobs=await connection.fetch(
+        """select e.id,'scheduled_job'::text as resource_type,j.job_key as title,j.job_type as aggregate_type,
+             j.id as aggregate_id,e.attempt_count as retry_count,j.max_attempts,e.error_code,
+             e.error_message,e.correlation_id,e.error_details as payload,e.started_at as failed_at,e.resolved_at
+           from public.scheduled_job_executions e join public.scheduled_jobs j on j.id=e.scheduled_job_id
+           where e.organization_id=$1 and e.status='dead_lettered' and e.resolved_at is null
+           order by e.started_at desc limit $2""",organization_id,limit)
+    return [dict(row) for row in sorted([*events,*runs,*jobs],key=lambda x:x["failed_at"],reverse=True)[:limit]]
+
+
+async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UUID,
+    actor_user_id: UUID, resource_type: str, resource_id: UUID, action: str,
+    reason: str, idempotency_key: str, correlation_id: str | None = None) -> dict[str, Any]:
+    async with connection.transaction():
+        prior=await connection.fetchrow(
+            """select id,action,resource_id from public.dead_letter_action_history
+               where organization_id=$1 and idempotency_key=$2""",organization_id,idempotency_key)
+        if prior:
+            return {"action_id":str(prior["id"]),"deduplicated":True,"action":prior["action"]}
+        if resource_type=="event":
+            row=await connection.fetchrow(
+                """select * from public.event_outbox where id=$1 and organization_id=$2
+                   and dead_lettered_at is not null and resolved_at is null for update""",resource_id,organization_id)
+            if row is None: raise APIError(404,"dead_letter_not_found","The event dead letter is not available.")
+            if action=="replayed":
+                replay_id=await connection.fetchval(
+                    """insert into public.event_outbox(organization_id,event_type,schema_version,aggregate_type,
+                         aggregate_id,actor_user_id,correlation_id,idempotency_key,payload,replay_of)
+                       values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) returning id""",
+                    organization_id,row["event_type"],row["schema_version"],row["aggregate_type"],row["aggregate_id"],
+                    actor_user_id,correlation_id or row["correlation_id"],f"replay:{idempotency_key}",
+                    json.dumps(row["payload"]),resource_id)
+                result_id=replay_id
+            else:
+                await connection.execute(
+                    """update public.event_outbox set resolved_at=now(),resolved_by=$3,resolution_reason=$4
+                       where id=$1 and organization_id=$2""",resource_id,organization_id,actor_user_id,reason)
+                result_id=resource_id
+        elif resource_type=="workflow_run":
+            row=await connection.fetchrow(
+                """select id,status from public.workflow_runs where id=$1 and organization_id=$2
+                   and status='dead_lettered' and resolved_at is null for update""",resource_id,organization_id)
+            if row is None: raise APIError(404,"dead_letter_not_found","The workflow dead letter is not available.")
+            if action=="replayed":
+                await connection.execute(
+                    """update public.workflow_runs set status='queued',attempt_count=0,dead_lettered_at=null,
+                         last_error_code=null,last_error_message=null,available_at=now(),resolved_at=null,
+                         resolved_by=null,resolution_reason=null,updated_at=now() where id=$1 and organization_id=$2""",
+                    resource_id,organization_id)
+                await connection.execute(
+                    """update public.workflow_steps set status='pending',attempt_count=0,dead_lettered_at=null,
+                         last_error_code=null,last_error_message=null,retry_at=null,updated_at=now()
+                       where run_id=$1 and organization_id=$2 and status in ('failed','pending')""",
+                    resource_id,organization_id)
+            else:
+                await connection.execute(
+                    """update public.workflow_runs set resolved_at=now(),resolved_by=$3,resolution_reason=$4
+                       where id=$1 and organization_id=$2""",resource_id,organization_id,actor_user_id,reason)
+            result_id=resource_id
+        elif resource_type=="scheduled_job":
+            row=await connection.fetchrow(
+                """select e.id,e.scheduled_job_id,j.id as job_id from public.scheduled_job_executions e
+                   join public.scheduled_jobs j on j.id=e.scheduled_job_id
+                   where e.id=$1 and e.organization_id=$2 and e.status='dead_lettered'
+                     and e.resolved_at is null for update of e,j""",resource_id,organization_id)
+            if row is None: raise APIError(404,"dead_letter_not_found","The scheduled job dead letter is not available.")
+            if action=="replayed":
+                await connection.execute(
+                    """update public.scheduled_jobs set enabled=true,attempt_count=0,retry_at=null,
+                         next_run_at=now(),last_error_code=null,last_error_message=null,updated_at=now()
+                       where id=$1 and organization_id=$2""",row["job_id"],organization_id)
+                await connection.execute(
+                    """update public.scheduled_job_executions set resolved_at=now(),resolved_by=$3,
+                         resolution_reason=$4 where id=$1 and organization_id=$2""",
+                    resource_id,organization_id,actor_user_id,"Replay requested: "+reason)
+            else:
+                await connection.execute(
+                    """update public.scheduled_job_executions set resolved_at=now(),resolved_by=$3,
+                         resolution_reason=$4 where id=$1 and organization_id=$2""",
+                    resource_id,organization_id,actor_user_id,reason)
+                await connection.execute(
+                    "update public.scheduled_jobs set enabled=false,updated_at=now() where id=$1 and organization_id=$2",
+                    row["job_id"],organization_id)
+            result_id=resource_id
+        else:
+            raise APIError(422,"dead_letter_type_invalid","Unsupported dead-letter resource type.")
+        await connection.execute(
+            """insert into public.dead_letter_action_history(organization_id,resource_type,resource_id,
+                 actor_user_id,action,reason,correlation_id,idempotency_key,metadata)
+               values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)""",
+            organization_id,resource_type,resource_id,actor_user_id,action,reason,correlation_id,
+            idempotency_key,json.dumps({"result_id":str(result_id)}))
+        return {"resource_id":str(result_id),"action":action,"deduplicated":False}
+
+
+async def subscribe_web_push(connection: asyncpg.Connection, organization_id: UUID,
+    user_id: UUID, endpoint: str, p256dh: str, auth_secret: str, endpoint_hash: str,
+    expiration_time=None, user_agent: str | None = None) -> dict[str, Any]:
+    if not endpoint.startswith("https://") or len(endpoint)>4096:
+        raise APIError(422,"web_push_endpoint_invalid","A valid HTTPS push endpoint is required.")
+    if len(p256dh)>512 or len(auth_secret)>512 or not p256dh or not auth_secret:
+        raise APIError(422,"web_push_keys_invalid","The Web Push subscription keys are invalid.")
+    member=await connection.fetchval(
+        "select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",
+        organization_id,user_id)
+    if not member: raise APIError(403,"tenant_membership_required","An active organization membership is required.")
+    row=await connection.fetchrow(
+        """insert into public.web_push_subscriptions(organization_id,user_id,endpoint,endpoint_hash,p256dh,auth_secret,expiration_time,user_agent,updated_at,disabled_at)
+           values($1,$2,$3,$4,$5,$6,$7,$8,now(),null)
+           on conflict(organization_id,user_id,endpoint_hash) do update set endpoint=excluded.endpoint,
+             p256dh=excluded.p256dh,auth_secret=excluded.auth_secret,expiration_time=excluded.expiration_time,
+             user_agent=excluded.user_agent,updated_at=now(),disabled_at=null returning id,created_at,updated_at""",
+        organization_id,user_id,endpoint,endpoint_hash,p256dh,auth_secret,expiration_time,(user_agent or "")[:500])
+    return dict(row)
+
+
+async def unsubscribe_web_push(connection: asyncpg.Connection, organization_id: UUID,
+    user_id: UUID, endpoint_hash: str) -> dict[str, Any]:
+    row=await connection.fetchrow(
+        """update public.web_push_subscriptions set disabled_at=now(),updated_at=now()
+           where organization_id=$1 and user_id=$2 and endpoint_hash=$3 and disabled_at is null
+           returning id,disabled_at""",organization_id,user_id,endpoint_hash)
+    if row is None: raise APIError(404,"web_push_subscription_not_found","The subscription was not found.")
+    return dict(row)
