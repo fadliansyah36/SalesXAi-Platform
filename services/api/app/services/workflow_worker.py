@@ -31,7 +31,8 @@ async def _dispatch_event(connection:asyncpg.Connection,event:asyncpg.Record,wor
         inbox=await connection.fetchval(
             """insert into public.event_inbox(consumer_key,event_id)
                values('workflow-notification-dispatcher',$1)
-               on conflict(consumer_key,event_id) do nothing returning event_id""",event["id"])
+               on conflict(consumer_key,event_id) do update set received_at=now(),outcome=null,error_code=null,processed_at=null
+               where public.event_inbox.processed_at is null returning event_id""",event["id"])
         if inbox:
             payload=event["payload"] or {}
             recipient=payload.get("recipient_user_id")
@@ -41,7 +42,7 @@ async def _dispatch_event(connection:asyncpg.Connection,event:asyncpg.Record,wor
                     payload.get("category",event["event_type"].split(".")[0]),
                     payload.get("title",event["event_type"]),
                     payload.get("body",""),payload.get("action_url"),payload.get("metadata",{}),event["id"])
-            if event["organization_id"] is not None:
+            if event["organization_id"] is not None and not recipient:
                 mappings=await connection.fetch(
                     """select category,recipient_selector from public.notification_event_mappings
                        where enabled and event_type=$1 and (organization_id is null or organization_id=$2)
@@ -143,7 +144,7 @@ async def _process_scheduled_jobs(connection:asyncpg.Connection,worker_id:str):
                          status='running',attempt_count=excluded.attempt_count,started_at=now(),
                          completed_at=null,error_code=null,error_message=null,error_details='{}'::jsonb,
                          worker_id=excluded.worker_id
-                       where public.scheduled_job_executions.status in ('failed','dead_lettered')
+                       where public.scheduled_job_executions.status in ('failed','dead_lettered') or (public.scheduled_job_executions.status='running' and public.scheduled_job_executions.started_at<now()-interval '2 minutes')
                        returning id""",job["organization_id"],job["id"],key,job["attempt_count"],worker_id)
                 if execution_id:
                     params=job["parameters"] or {}
@@ -404,7 +405,7 @@ async def _process_notification_deliveries(connection:asyncpg.Connection,worker_
     deliveries=await connection.fetch(
         """with picked as (
              select id from public.notification_deliveries
-             where channel in ('email','push') and status in ('queued','failed')
+             where channel in ('email','push') and status in ('queued','failed','sending')
                and next_attempt_at<=now() and (lease_owner is null or lease_expires_at<now())
              order by next_attempt_at,id for update skip locked limit 20
            )
