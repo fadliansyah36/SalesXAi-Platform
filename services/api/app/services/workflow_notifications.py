@@ -96,7 +96,7 @@ def calculate_scheduled_next_run(payload: dict[str, Any]) -> datetime:
             candidate=candidate.replace(year=year,month=month,day=min(target,monthrange(year,month)[1]))
     else:
         raise APIError(422,"schedule_kind_invalid","Unsupported schedule kind.")
-    return candidate.astimezone(timezone.utc)
+    return candidate.astimezone(UTC)
 
 
 async def get_workflow_definition(connection: asyncpg.Connection, organization_id: UUID,
@@ -764,8 +764,8 @@ async def subscribe_web_push(connection: asyncpg.Connection, organization_id: UU
     expiration_time=None, user_agent: str | None = None) -> dict[str, Any]:
     try:
         await asyncio.to_thread(validate_public_https_endpoint, endpoint)
-    except (ValueError, OSError):
-        raise APIError(422,"web_push_endpoint_invalid","A public HTTPS push-service endpoint is required.")
+    except (ValueError, OSError) as exc:
+        raise APIError(422,"web_push_endpoint_invalid","A public HTTPS push-service endpoint is required.") from exc
     if hashlib.sha256(endpoint.encode()).hexdigest()!=endpoint_hash:
         raise APIError(422,"web_push_endpoint_hash_invalid","The subscription endpoint hash is invalid.")
     if (not re.fullmatch(r"[A-Za-z0-9_-]{20,512}",p256dh)

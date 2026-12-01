@@ -27,9 +27,9 @@ def validate_public_https_endpoint(endpoint: str) -> None:
         raise ValueError("web_push_endpoint_port_invalid") from exc
     try:
         addresses = {ipaddress.ip_address(host)}
-    except ValueError:
+    except ValueError as exc:
         if "." not in host:
-            raise ValueError("web_push_endpoint_host_invalid")
+            raise ValueError("web_push_endpoint_host_invalid") from exc
         resolved = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         addresses = {ipaddress.ip_address(item[4][0]) for item in resolved}
     if not addresses or any(not address.is_global for address in addresses):
