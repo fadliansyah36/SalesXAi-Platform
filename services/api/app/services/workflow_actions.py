@@ -38,7 +38,7 @@ class OrderIdInput(StrictInput):
 
 
 class OrderCancelInput(OrderIdInput):
-    reason: str = Field(min_length=3, max_length=1000)
+    reason: str = Field(min_length=5, max_length=1000)
 
 
 class OrderDecisionInput(OrderIdInput):
@@ -100,6 +100,7 @@ async def _order_decision(connection, organization_id, actor_user_id, payload, t
 
 
 async def _redemption_cancel(connection, organization_id, actor_user_id, payload, tenant):
+    smart_reward_service._tenant(organization_id,tenant)
     repository = SmartRewardRepository(connection)
     return await smart_reward_service.cancel_redemption(
         repository, organization_id, actor_user_id, payload.redemption_id
@@ -107,6 +108,7 @@ async def _redemption_cancel(connection, organization_id, actor_user_id, payload
 
 
 async def _redemption_decide(connection, organization_id, actor_user_id, payload, tenant):
+    smart_reward_service._tenant(organization_id,tenant)
     repository = SmartRewardRepository(connection)
     decision = RewardRedemptionDecision(
         decision=payload.decision, reason=payload.reason or "Workflow action"
@@ -118,6 +120,7 @@ async def _redemption_decide(connection, organization_id, actor_user_id, payload
 
 
 async def _reward_approval_decide(connection, organization_id, actor_user_id, payload, tenant):
+    smart_reward_service._tenant(organization_id,tenant)
     repository = SmartRewardRepository(connection)
     decision = RewardApprovalDecision(
         decision=payload.decision, reason=payload.reason
