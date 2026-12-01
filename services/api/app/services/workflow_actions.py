@@ -15,7 +15,9 @@ from app.security.dependencies import Principal, TenantContext
 from app.services.authorization import authorization_service
 from app.services import workflow_notifications
 from app.services.smart_order import smart_order_service
-from app.schemas.smart_order import OrderDecision
+from app.schemas.smart_order import OrderDecision, StockMovementWrite, PromotionWrite, PromotionUpdate
+from app.schemas.smart_team import LocationCapture
+from app.schemas.smart_reward import RewardEarnWrite, RewardFulfillmentWrite
 from app.repositories.smart_reward import SmartRewardRepository
 from app.services.smart_reward import smart_reward_service
 from app.services.smart_reward_approval import smart_reward_approval_service
@@ -73,6 +75,27 @@ class RewardApprovalDecisionInput(StrictInput):
     approval_id: UUID
     decision: Literal["approved", "rejected"]
     reason: str = Field(min_length=5, max_length=1000)
+
+
+class PromotionUpdateActionInput(StrictInput):
+    promotion_id: UUID
+    update: PromotionUpdate
+
+
+class RewardFulfillmentActionInput(StrictInput):
+    redemption_id: UUID
+    fulfillment: RewardFulfillmentWrite
+
+
+class VisitCheckInActionInput(StrictInput):
+    visit_id: UUID
+    location: LocationCapture
+    idempotency_key: str = Field(min_length=8, max_length=128)
+
+
+class VisitCheckOutActionInput(VisitCheckInActionInput):
+    outcome: Literal["productive", "not_productive", "order_taken", "follow_up", "closed", "no_contact"] | None = None
+    notes: str | None = Field(default=None, max_length=4000)
 
 
 @dataclass(frozen=True)
@@ -173,6 +196,53 @@ async def _reward_approval_decide(connection, organization_id, actor_user_id, pa
     )
 
 
+async def _stock_move(connection, organization_id, actor_user_id, payload, tenant):
+    return await smart_order_service.move_stock(connection, organization_id, tenant, actor_user_id, payload)
+
+
+async def _promotion_create(connection, organization_id, actor_user_id, payload, tenant):
+    return await smart_order_service.create_promotion(connection, organization_id, tenant, actor_user_id, payload)
+
+
+async def _promotion_update(connection, organization_id, actor_user_id, payload, tenant):
+    return await smart_order_service.update_promotion(
+        connection, organization_id, tenant, actor_user_id, payload.promotion_id, payload.update
+    )
+
+
+async def _reward_points_issue(connection, organization_id, actor_user_id, payload, tenant):
+    smart_reward_service._tenant(organization_id, tenant)
+    return await smart_reward_service.issue_points(
+        SmartRewardRepository(connection), organization_id, actor_user_id, payload
+    )
+
+
+async def _reward_redemption_fulfill(connection, organization_id, actor_user_id, payload, tenant):
+    smart_reward_service._tenant(organization_id, tenant)
+    return await smart_reward_service.fulfill_redemption(
+        SmartRewardRepository(connection), organization_id, actor_user_id,
+        payload.redemption_id, payload.fulfillment
+    )
+
+
+async def _smartteam_visit_check_in(connection, organization_id, actor_user_id, payload, tenant):
+    request, principal = _worker_request_and_principal(actor_user_id)
+    result = await smart_team_service.check_in(
+        connection, request, organization_id, tenant, principal, payload.visit_id,
+        payload.location.model_dump(), payload.idempotency_key
+    )
+    return dict(result)
+
+
+async def _smartteam_visit_check_out(connection, organization_id, actor_user_id, payload, tenant):
+    request, principal = _worker_request_and_principal(actor_user_id)
+    result = await smart_team_service.check_out(
+        connection, request, organization_id, tenant, principal, payload.visit_id,
+        payload.location.model_dump(), payload.outcome, payload.notes, payload.idempotency_key
+    )
+    return dict(result)
+
+
 ACTION_REGISTRY: dict[str, ActionSpec] = {
     spec.key: spec for spec in (
         ActionSpec("notification.create", "notification:manage", NotificationCreateInput,
@@ -193,6 +263,20 @@ ACTION_REGISTRY: dict[str, ActionSpec] = {
                    "Decide a reward redemption through SmartReward.", _redemption_decide),
         ActionSpec("smartreward.approval.decide", "smartreward:approval:decide", RewardApprovalDecisionInput,
                    "Decide a SmartReward approval through SmartReward.", _reward_approval_decide),
+        ActionSpec("smartorder.stock.move", "commerce:inventory:manage", StockMovementWrite,
+                   "Move stock through the SmartOrder inventory application service with an idempotency key.", _stock_move),
+        ActionSpec("smartorder.promotion.create", "commerce:promotion:manage", PromotionWrite,
+                   "Create a validated promotion through the SmartOrder application service.", _promotion_create),
+        ActionSpec("smartorder.promotion.update", "commerce:promotion:manage", PromotionUpdateActionInput,
+                   "Update a promotion through the SmartOrder application service.", _promotion_update),
+        ActionSpec("smartteam.visit.check_in", "smartteam:visit:execute", VisitCheckInActionInput,
+                   "Check in to an assigned visit through the SmartTeam application service.", _smartteam_visit_check_in),
+        ActionSpec("smartteam.visit.check_out", "smartteam:visit:execute", VisitCheckOutActionInput,
+                   "Check out of an assigned visit through the SmartTeam application service.", _smartteam_visit_check_out),
+        ActionSpec("smartreward.points.issue", "smartreward:earn:issue", RewardEarnWrite,
+                   "Issue eligible points through the SmartReward ledger application service.", _reward_points_issue),
+        ActionSpec("smartreward.redemption.fulfill", "smartreward:redemption:fulfill", RewardFulfillmentActionInput,
+                   "Fulfil an approved reward redemption through the SmartReward application service.", _reward_redemption_fulfill),
     )
 }
 
