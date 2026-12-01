@@ -40,6 +40,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261201033528_p09_canonical_event_trigger_dedup.sql",
             "20261201033854_p09_gmail_oauth_provider_registry.sql",
             "20261201034638_p09_event_correlation_context.sql",
+            "20261201040000_p09_extended_business_action_registry.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
@@ -144,12 +145,19 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "notification.create",
             "smartteam.visit.assign",
             "smartteam.visit.cancel",
+            "smartteam.visit.check_in",
+            "smartteam.visit.check_out",
             "smartorder.order.submit",
             "smartorder.order.cancel",
             "smartorder.order.decision",
+            "smartorder.stock.move",
+            "smartorder.promotion.create",
+            "smartorder.promotion.update",
             "smartreward.redemption.cancel",
             "smartreward.redemption.decide",
+            "smartreward.redemption.fulfill",
             "smartreward.approval.decide",
+            "smartreward.points.issue",
         }
         self.assertEqual(set(ACTION_REGISTRY),expected)
         descriptors=describe_actions()
