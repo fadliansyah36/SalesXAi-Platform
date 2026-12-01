@@ -64,7 +64,7 @@ def calculate_scheduled_next_run(payload: dict[str, Any]) -> datetime:
     from zoneinfo import ZoneInfo
     kind=payload["schedule_kind"]
     zone=ZoneInfo(payload["timezone"])
-    now=datetime.now(timezone.utc)
+    now=datetime.now(UTC)
     if kind=="once":
         value=payload.get("next_run_at")
         if value is None or value.tzinfo is None or value.utcoffset() is None or value<=now:
@@ -631,7 +631,7 @@ def _safe_dead_letter_value(value: Any, depth: int = 0) -> Any:
                 if end < 0: end = len(text)
                 text = text[:index + len(marker)] + "[redacted]" + text[end:]
         return text
-    if isinstance(value, (int, float, bool)) or value is None: return value
+    if isinstance(value, int | float | bool) or value is None: return value
     return str(value)[:500]
 
 

@@ -1,4 +1,4 @@
-from datetime import datetime, time, timezone
+from datetime import UTC, datetime, time
 import jwt
 from hashlib import sha256
 from typing import Literal
@@ -155,7 +155,7 @@ async def realtime_token(organization_id:UUID,request:Request,principal:Principa
     secret=settings.supabase_jwt_secret
     if secret is None or settings.supabase_publishable_key is None:
         raise APIError(503,"realtime_token_not_configured","SUPABASE_JWT_SECRET and SUPABASE_PUBLISHABLE_KEY must be configured server-side before private Realtime subscriptions can connect.")
-    now=int(datetime.now(timezone.utc).timestamp())
+    now=int(datetime.now(UTC).timestamp())
     issuer=settings.supabase_jwt_issuer or str(settings.supabase_url).rstrip("/")+"/auth/v1"
     token=jwt.encode({"aud":"authenticated","role":"authenticated","sub":str(principal.user_id),
         "iat":now,"exp":now+300,"iss":issuer,"session_id":str(principal.session_id),

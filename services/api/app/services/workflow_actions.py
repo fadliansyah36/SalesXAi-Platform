@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Literal
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal
 from uuid import UUID
 
 import asyncpg
@@ -14,7 +15,7 @@ from app.security.dependencies import Principal, TenantContext
 from app.services.authorization import authorization_service
 from app.services import workflow_notifications
 from app.services.smart_order import smart_order_service
-from app.schemas.smart_order import OrderDecision, OrderCancel
+from app.schemas.smart_order import OrderDecision
 from app.repositories.smart_reward import SmartRewardRepository
 from app.services.smart_reward import smart_reward_service
 from app.services.smart_reward_approval import smart_reward_approval_service
