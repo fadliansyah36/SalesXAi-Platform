@@ -30,7 +30,7 @@ Workflow definitions are versioned per tenant. Trigger types are `manual`, `even
 | PUT | `/scheduled-jobs/{job_id}` | `workflow.schedules.edit` |
 | PATCH | `/scheduled-jobs/{job_id}` | `workflow.schedules.update` |
 | POST | `/scheduled-jobs/{job_id}/run` | `workflow.schedules.run` |
-| GET | `/scheduled-jobs/{job_id}/executions` | `workflow.schedules.read` |
+| GET | `/scheduled-jobs/{job_id}/executions` | `workflow.schedules.executions.read` |
 | DELETE | `/scheduled-jobs/{job_id}` | `workflow.schedules.delete` |
 
 Schedule kinds: `once`, `interval`, `daily`, `weekly`, `monthly`. Calendar schedules require a valid IANA timezone and local wall-clock time. The backend computes and persists the next UTC instant; recurring execution, retries and execution history are owned by the durable worker. DELETE archives a schedule and preserves execution history. Supported job types are deliberately allow-listed: `workflow.trigger` and `notification.create`.

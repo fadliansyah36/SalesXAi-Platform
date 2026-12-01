@@ -352,7 +352,7 @@ async def scheduled_job_run_now(organization_id:UUID,job_id:UUID,principal:Princ
 
 @router.get("/{organization_id}/scheduled-jobs/{job_id}/executions")
 async def scheduled_job_executions(organization_id:UUID,job_id:UUID,limit:int=Query(50,ge=1,le=100),
-    tenant:TenantContext=Depends(require_api_action("workflow.schedules.read")),connection:asyncpg.Connection=Depends(get_connection)):
+    tenant:TenantContext=Depends(require_api_action("workflow.schedules.executions.read")),connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     return await service.list_scheduled_job_executions(connection,organization_id,job_id,limit)
 
