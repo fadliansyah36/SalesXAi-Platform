@@ -46,8 +46,6 @@ export function useTenantNotifications(){
     }finally{setLoading(false);}
   },[auth.status,auth.canPerformApiAction,api]);
 
-  useSalesXRealtime(()=>{void refresh();});
-
   const realtime=useSalesXRealtime(()=>{void refresh();});
 
   useEffect(()=>{
