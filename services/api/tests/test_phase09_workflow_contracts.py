@@ -40,7 +40,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261201033528_p09_canonical_event_trigger_dedup.sql",
             "20261201033854_p09_gmail_oauth_provider_registry.sql",
             "20261201034638_p09_event_correlation_context.sql",
-            "20261201040000_p09_extended_business_action_registry.sql",
+            "20261201090232_p09_extended_business_action_registry.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
