@@ -532,3 +532,5 @@ export interface ScheduledJobCreate { job_key:string;job_type:"workflow.trigger"
 export interface ScheduledJobSummary { id:UUID;job_key:string;job_type:string;schedule_kind:string;timezone:string;next_run_at:ISODateTime;enabled:boolean;parameters:Record<string,unknown>;created_at:ISODateTime; }
 
 export interface RealtimeTokenResponse {access_token:string;expires_in:number;publishable_key:string;realtime_url:string;topics:string[];}
+
+export interface WebPushConfig {enabled:boolean;public_key:string|null;}
