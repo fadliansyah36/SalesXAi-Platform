@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {AppState,Pressable} from "react-native";
 import {createWorkflowApi} from "@salesx-ai/api-client";
+import {useMobileSalesRealtime} from "../realtime/useMobileSalesRealtime";
 import {useMobileSalesAuth} from "../auth/useMobileSalesAuth";
 import {useMobileSalesRealtime} from "../realtime/useMobileSalesRealtime";
 import {NativeInline,NativeStack,NativeSurface,NativeText,useNativeTheme} from "@salesx-ai/design-system/native";
@@ -28,6 +29,7 @@ export function NotificationInbox({auth}:{auth:AuthProps}){
   const timer=setInterval(()=>{if(AppState.currentState==="active")void refresh();},30_000);
   return()=>{subscription.remove();clearInterval(timer);};
  },[auth.status,auth.activeOrganizationId,auth.contextEpoch,refresh]);
+ const realtime=useMobileSalesRealtime(auth,()=>{void refresh();});
  const realtime=useMobileSalesRealtime(auth,()=>{void refresh();});
  const markRead=async(id:string)=>{
   if(!api)return;

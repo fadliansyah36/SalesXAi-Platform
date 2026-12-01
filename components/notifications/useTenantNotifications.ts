@@ -48,6 +48,8 @@ export function useTenantNotifications(){
 
   useSalesXRealtime(()=>{void refresh();});
 
+  const realtime=useSalesXRealtime(()=>{void refresh();});
+
   useEffect(()=>{
     void refresh();
     if(auth.status!=='authenticated'||!api)return;
@@ -68,5 +70,5 @@ export function useTenantNotifications(){
     setNotifications(current=>current.map(item=>item.id===id?{...item,read:true}:item));
   },[api]);
 
-  return {notifications,unreadCount:notifications.filter(item=>!item.read).length,loading,error,refresh,markAllRead,markRead};
+  return {notifications,unreadCount:notifications.filter(item=>!item.read).length,loading,error,refresh,markAllRead,markRead,realtimeConnected:realtime.connected,realtimeError:realtime.error};
 }
