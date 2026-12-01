@@ -42,6 +42,21 @@ async def _dispatch_event(connection:asyncpg.Connection,event:asyncpg.Record,wor
                     payload.get("title",event["event_type"]),
                     payload.get("body",""),payload.get("action_url"),payload.get("metadata",{}),event["id"])
             if event["organization_id"] is not None:
+                mappings=await connection.fetch(
+                    """select category,recipient_selector from public.notification_event_mappings
+                       where enabled and event_type=$1 and (organization_id is null or organization_id=$2)
+                       order by (organization_id is not null) desc""",
+                    event["event_type"],event["organization_id"])
+                for mapping in mappings:
+                    target=(payload.get(mapping["recipient_selector"]) if mapping["recipient_selector"]!="actor_user_id"
+                            else event["actor_user_id"])
+                    if target:
+                        await _insert_notification(
+                            connection,event["organization_id"],target,mapping["category"],
+                            payload.get("title",event["event_type"]),
+                            payload.get("body",payload.get("status","A business event occurred.")),
+                            payload.get("action_url"),{"event_type":event["event_type"],"aggregate_id":str(event["aggregate_id"]) if event["aggregate_id"] else None},
+                            event["id"])
                 definitions=await connection.fetch(
                     """select id,version,definition from public.workflow_definitions
                        where organization_id=$1 and trigger_type='event' and status='active'
@@ -283,7 +298,7 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
                     await connection.execute(
                         """insert into public.approval_decision_history(organization_id,approval_id,actor_user_id,
                              action,from_status,to_status,reason,correlation_id)
-                           values($1,$2,$3,'resubmitted',null,'pending','Workflow approval requested',$4)""",
+                           values($1,$2,$3,'requested',null,'pending','Workflow approval requested',$4)""",
                         run["organization_id"],approval_id,requested_by,run["correlation_id"])
                     await connection.execute(
                         "update public.workflow_steps set status='waiting_approval',updated_at=now() where id=$1",step["id"])
