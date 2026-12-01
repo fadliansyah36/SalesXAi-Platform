@@ -3,6 +3,7 @@ import unittest
 
 from app.main import app
 from app.security.action_matrix import validate_api_action_matrix
+from app.services.workflow_actions import ACTION_REGISTRY, describe_actions
 
 
 ROOT=Path(__file__).resolve().parents[3]
@@ -75,9 +76,27 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             self.assertNotIn("CUSTOMER_NOTIFICATIONS",source,relative_path)
             self.assertTrue("createWorkflowApi" in source or "useTenantNotifications" in source,relative_path)
 
-    def test_workflow_worker_uses_registered_actions_only(self):
+    def test_workflow_action_registry_has_typed_handlers(self):
+        expected={
+            "notification.create",
+            "smartteam.visit.assign",
+            "smartteam.visit.cancel",
+            "smartorder.order.submit",
+            "smartorder.order.cancel",
+            "smartorder.order.decision",
+            "smartreward.redemption.cancel",
+            "smartreward.redemption.decide",
+            "smartreward.approval.decide",
+        }
+        self.assertEqual(set(ACTION_REGISTRY),expected)
+        descriptors=describe_actions()
+        self.assertEqual({item["action_key"] for item in descriptors},expected)
+        self.assertTrue(all(item["input_schema"]["type"]=="object" for item in descriptors))
+
+    def test_workflow_worker_uses_idempotent_registered_actions(self):
         source=(ROOT/"services"/"api"/"app"/"services"/"workflow_worker.py").read_text()
-        self.assertIn('action!="notification.create"',source)
+        self.assertIn("execute_registered_action",source)
+        self.assertIn("workflow_action_execution_receipts",source)
         self.assertIn("for update skip locked",source.lower())
         self.assertIn("pg_try_advisory_lock",source)
 
