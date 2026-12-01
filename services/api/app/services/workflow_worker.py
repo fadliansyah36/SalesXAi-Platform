@@ -385,7 +385,7 @@ async def _process_workflow_runs(connection:asyncpg.Connection,worker_id:str):
 async def _render_notification_template(connection,delivery,notification):
     template=await connection.fetchrow(
         """select subject_template,body_template from public.notification_templates
-           where enabled and channel=$3 and template_key=$4
+           where enabled and channel=$3 and template_key=$2
              and (organization_id=$1 or organization_id is null)
            order by (organization_id is not null) desc,version desc limit 1""",
         delivery["organization_id"],notification["category"],delivery["channel"],notification["category"])
@@ -424,7 +424,12 @@ async def _process_notification_deliveries(connection:asyncpg.Connection,worker_
             continue
         payload=await _render_notification_template(connection,delivery,notification)
         try:
-            provider=get_notification_provider(delivery["provider_key"] or ("smtp" if delivery["channel"]=="email" else "web_push"))
+            provider_key=delivery["provider_key"] or ("smtp" if delivery["channel"]=="email" else "web_push")
+            provider_config=await connection.fetchrow(
+                "select enabled from public.notification_provider_configs where provider_key=$1",provider_key)
+            if provider_config is None or not provider_config["enabled"]:
+                raise ProviderNotConfigured("notification_provider_disabled")
+            provider=get_notification_provider(provider_key)
             if delivery["channel"]=="email":
                 address=await connection.fetchval("select email from auth.users where id=$1",notification["recipient_user_id"])
                 if not address: raise ValueError("notification_recipient_email_missing")
