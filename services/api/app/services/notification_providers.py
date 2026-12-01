@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import os
 import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Any
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 
 class ProviderNotConfigured(RuntimeError):
@@ -33,23 +37,78 @@ class SMTPEmailProvider(NotificationProvider):
         username = os.getenv("SMTP_USERNAME")
         password = os.getenv("SMTP_PASSWORD")
         sender = os.getenv("SMTP_FROM_EMAIL")
+        sender_name = os.getenv("SMTP_FROM_NAME", "SalesX-Ai")
         if not all((host, sender)):
             raise ProviderNotConfigured("smtp_not_configured")
         port = int(os.getenv("SMTP_PORT", "587"))
         use_tls = os.getenv("SMTP_STARTTLS", "true").lower() == "true"
+        timeout = float(os.getenv("SMTP_TIMEOUT_SECONDS", "10"))
         message = EmailMessage()
-        message["From"] = sender
+        message["From"] = f"{sender_name} <{sender}>"
         message["To"] = destination
         message["Subject"] = str(payload.get("subject") or payload.get("title") or "SalesX-Ai notification")[:180]
         message.set_content(str(payload.get("body") or ""))
         def deliver() -> str | None:
-            with smtplib.SMTP(host, port, timeout=15) as client:
+            with smtplib.SMTP(host, port, timeout=timeout) as client:
                 if use_tls:
                     client.starttls()
                 if username and password:
                     client.login(username, password)
                 client.send_message(message)
             return message.get("Message-ID")
+        message_id = await asyncio.to_thread(deliver)
+        return DeliveryReceipt(self.provider_key, message_id)
+
+
+class GoogleOAuthEmailProvider(NotificationProvider):
+    provider_key = "gmail_oauth"
+
+    async def send(self, destination: str, payload: dict[str, Any]) -> DeliveryReceipt:
+        client_id = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
+        client_secret = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET")
+        refresh_token = os.getenv("GOOGLE_OAUTH_REFRESH_TOKEN")
+        sender = os.getenv("GOOGLE_OAUTH_SENDER_EMAIL")
+        if not all((client_id, client_secret, refresh_token, sender)):
+            raise ProviderNotConfigured("gmail_oauth_not_configured")
+
+        def deliver() -> str | None:
+            token_body = urlencode({
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            }).encode()
+            token_request = Request(
+                "https://oauth2.googleapis.com/token",
+                data=token_body,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
+            with urlopen(token_request, timeout=15) as response:
+                token_data = json.loads(response.read().decode())
+            access_token = token_data.get("access_token")
+            if not access_token:
+                raise ProviderNotConfigured("gmail_oauth_access_token_missing")
+
+            message = EmailMessage()
+            message["From"] = sender
+            message["To"] = destination
+            message["Subject"] = str(payload.get("subject") or payload.get("title") or "SalesX-Ai notification")[:180]
+            message.set_content(str(payload.get("body") or ""))
+            raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii").rstrip("=")
+            send_request = Request(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                data=json.dumps({"raw": raw}).encode(),
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urlopen(send_request, timeout=15) as response:
+                result = json.loads(response.read().decode())
+            return result.get("id")
+
         message_id = await asyncio.to_thread(deliver)
         return DeliveryReceipt(self.provider_key, message_id)
 
@@ -90,6 +149,7 @@ class WebPushProvider(NotificationProvider):
 
 PROVIDERS: dict[str, NotificationProvider] = {
     "smtp": SMTPEmailProvider(),
+    "gmail_oauth": GoogleOAuthEmailProvider(),
     "web_push": WebPushProvider(),
 }
 

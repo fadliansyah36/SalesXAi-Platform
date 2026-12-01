@@ -357,6 +357,7 @@ async def create_notification(connection: asyncpg.Connection, organization_id: U
     channels={"in_app":True,"email":False,"push":False}
     if preference:
         channels={"in_app":preference["in_app_enabled"],"email":preference["email_enabled"],"push":preference["push_enabled"]}
+    email_provider=get_settings().notification_email_provider
     if not any(channels.values()):
         return None
     async with connection.transaction():
@@ -372,16 +373,21 @@ async def create_notification(connection: asyncpg.Connection, organization_id: U
                    on conflict(notification_id,channel) do nothing""",
                 organization_id,notification_id,json.dumps({"title":title,"body":body}),
                 f"notification:{notification_id}:in_app")
-        for channel,provider in (("email","smtp"),("push","web_push")):
+        for channel,provider in (("email",email_provider),("push","web_push")):
             if channels[channel]:
+                provider_enabled=await connection.fetchval(
+                    "select enabled from public.notification_provider_configs where provider_key=$1",
+                    provider,
+                )
                 await connection.execute(
                     """insert into public.notification_deliveries(organization_id,notification_id,channel,status,
-                         provider_key,payload,idempotency_key,updated_at)
-                       values($1,$2,$3,'queued',$4,$5::jsonb,$6,now())
+                         provider_key,payload,idempotency_key,last_error_code,updated_at)
+                       values($1,$2,$3,$4,$5,$6::jsonb,$7,$8,now())
                        on conflict(notification_id,channel) do nothing""",
-                    organization_id,notification_id,channel,provider,
+                    organization_id,notification_id,channel,"queued" if provider_enabled else "skipped",provider,
                     json.dumps({"title":title,"body":body,"action_url":action_url,"metadata":metadata or {}}),
-                    f"notification:{notification_id}:{channel}")
+                    f"notification:{notification_id}:{channel}",
+                    None if provider_enabled else "notification_provider_disabled")
     return notification_id
 
 

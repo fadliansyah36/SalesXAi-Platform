@@ -1,5 +1,6 @@
 from functools import lru_cache
 from urllib.parse import unquote, urlsplit
+from typing import Literal
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -44,6 +45,11 @@ class Settings(BaseSettings):
     smtp_from_name: str = "SalesX-Ai"
     smtp_starttls: bool = True
     smtp_timeout_seconds: float = 10.0
+    notification_email_provider: Literal["smtp","gmail_oauth"] = "smtp"
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    google_oauth_refresh_token: SecretStr | None = None
+    google_oauth_sender_email: str | None = None
     maps_provider: str = "google"
     google_maps_server_api_key: SecretStr | None = None
     google_maps_places_api_key: SecretStr | None = None
@@ -153,6 +159,8 @@ class Settings(BaseSettings):
         "salesx_bff_shared_secret",
         "smtp_password",
         "vapid_private_key",
+        "google_oauth_client_secret",
+        "google_oauth_refresh_token",
         "google_maps_server_api_key",
         "google_maps_places_api_key",
         mode="before",
@@ -274,6 +282,13 @@ class Settings(BaseSettings):
     def validate_pool_bounds(self):
         if self.db_pool_min_size > self.db_pool_max_size:
             raise ValueError("DB_POOL_MIN_SIZE cannot exceed DB_POOL_MAX_SIZE")
+        if self.notification_email_provider == "gmail_oauth" and not all((
+            self.google_oauth_client_id,
+            self.google_oauth_client_secret,
+            self.google_oauth_refresh_token,
+            self.google_oauth_sender_email,
+        )):
+            raise ValueError("Gmail OAuth delivery requires GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REFRESH_TOKEN and GOOGLE_OAUTH_SENDER_EMAIL")
         if (
             self.app_public_url
             and self.allowed_origins
