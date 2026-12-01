@@ -944,7 +944,7 @@ export function createWorkflowApi(client:SalesXApiClient,organizationId:string){
   cancelWorkflowRun:(runId:string)=>client.request<Record<string,unknown>>(base+"/workflow-runs/"+encodeURIComponent(runId)+"/cancel",{method:"POST"}),
   approvals:()=>client.request<import("@salesx-ai/api-contracts").ApprovalRecord[]>(base+"/approvals"),
   approvalDetail:(approvalId:string)=>client.request<import("@salesx-ai/api-contracts").ApprovalDetail>(base+"/approvals/"+encodeURIComponent(approvalId)),
-  decideApproval:(approvalId:string,decision:"approved"|"rejected",note?:string)=>client.request<Record<string,unknown>>(base+"/approvals/"+encodeURIComponent(approvalId)+"/decision",{method:"POST",body:JSON.stringify({decision,note})}),
+  decideApproval:(approvalId:string,decision:"approved"|"rejected",note:string)=>client.request<Record<string,unknown>>(base+"/approvals/"+encodeURIComponent(approvalId)+"/decision",{method:"POST",body:JSON.stringify({decision,note})}),
   requestApprovalRevision:(approvalId:string,reason:string)=>client.request<Record<string,unknown>>(base+"/approvals/"+encodeURIComponent(approvalId)+"/revision",{method:"POST",body:JSON.stringify({reason})}),
   delegateApproval:(approvalId:string,delegateUserId:string,reason:string)=>client.request<Record<string,unknown>>(base+"/approvals/"+encodeURIComponent(approvalId)+"/delegate",{method:"POST",body:JSON.stringify({delegate_user_id:delegateUserId,reason})}),
   resubmitApproval:(approvalId:string,requestPayload:Record<string,unknown>)=>client.request<Record<string,unknown>>(base+"/approvals/"+encodeURIComponent(approvalId)+"/resubmit",{method:"POST",body:JSON.stringify({request_payload:requestPayload})}),
