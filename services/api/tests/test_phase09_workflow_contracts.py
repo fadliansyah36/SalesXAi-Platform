@@ -1,4 +1,6 @@
 from pathlib import Path
+from datetime import UTC, date, datetime, time
+from zoneinfo import ZoneInfo
 import asyncio
 import os
 import unittest
@@ -8,6 +10,7 @@ from app.main import app
 from app.security.action_matrix import validate_api_action_matrix
 from app.services.workflow_actions import ACTION_REGISTRY, describe_actions
 from app.services.notification_providers import PROVIDERS, ProviderNotConfigured, validate_public_https_endpoint
+from app.services.workflow_notifications import calculate_scheduled_next_run, _localize_schedule_time
 
 
 ROOT=Path(__file__).resolve().parents[3]
@@ -70,6 +73,24 @@ class Phase09WorkflowContractTests(unittest.TestCase):
 
     def test_provider_registry_includes_smtp_gmail_and_web_push(self):
         self.assertEqual(set(PROVIDERS),{"smtp","gmail_oauth","web_push"})
+
+    def test_scheduled_job_calculates_calendar_next_run_in_iana_timezone(self):
+        next_run=calculate_scheduled_next_run({
+            "schedule_kind":"daily","timezone":"Asia/Jakarta","local_time":time(9,0),
+        })
+        self.assertGreater(next_run,datetime.now(UTC))
+        self.assertEqual(next_run.astimezone(ZoneInfo("Asia/Jakarta")).hour,9)
+
+    def test_scheduled_job_rejects_invalid_iana_timezone(self):
+        with self.assertRaises(Exception) as caught:
+            calculate_scheduled_next_run({
+                "schedule_kind":"daily","timezone":"Mars/Phobos","local_time":time(9,0),
+            })
+        self.assertEqual(getattr(caught.exception,"code",None),"schedule_timezone_invalid")
+
+    def test_scheduled_job_resolves_dst_gap_to_first_valid_wall_time(self):
+        value=_localize_schedule_time(date(2027,3,14),time(2,30),ZoneInfo("America/New_York"))
+        self.assertEqual((value.hour,value.minute),(3,0))
 
     def test_web_push_endpoint_rejects_private_and_non_https_targets(self):
         for endpoint in ("http://push.example.com/send","https://127.0.0.1/send","https://localhost/send","https://192.168.1.10/send"):

@@ -75,7 +75,7 @@ class WorkflowStatusUpdate(BaseModel):
 
 class ScheduledJobCreate(BaseModel):
     job_key: str = Field(min_length=2,max_length=120,pattern=r"^[a-z0-9][a-z0-9._-]+$")
-    job_type: str = Field(min_length=2,max_length=120)
+    job_type: Literal["workflow.trigger","notification.create"]
     schedule_kind: Literal["once","interval","daily","weekly","monthly"]
     timezone: str = Field(default="UTC",min_length=1,max_length=80)
     local_time: time | None = None

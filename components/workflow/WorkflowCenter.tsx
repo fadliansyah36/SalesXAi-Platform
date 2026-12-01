@@ -21,11 +21,27 @@ const panel="rounded-xl border border-[var(--color-border)] bg-[var(--color-surf
 const key=()=>globalThis.crypto?.randomUUID?.()||("wf-"+Date.now()+"-"+Math.random().toString(36).slice(2));
 const parse=(s:string)=>{const x=JSON.parse(s);if(!x||typeof x!=="object"||Array.isArray(x))throw new Error("Input harus JSON object.");return x as Record<string,unknown>};
 const date=(s:string|null|undefined)=>s?new Date(s).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"}):"—";
-const toDateTimeLocal=(value:string|null|undefined)=>{
+const toDateTimeLocal=(value:string|null|undefined,zone:string)=>{
  if(!value)return "";
- const d=new Date(value);
- const pad=(n:number)=>String(n).padStart(2,"0");
- return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(value));
+ const fields=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+ return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`;
+};
+const localDateTimeToIso=(value:string,zone:string)=>{
+ const match=/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(value);
+ if(!match)throw new Error("Waktu jadwal tidak valid.");
+ const target=Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3]),Number(match[4]),Number(match[5]));
+ let guess=target;
+ for(let attempt=0;attempt<5;attempt++){
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(guess));
+  const fields=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  const represented=Date.UTC(Number(fields.year),Number(fields.month)-1,Number(fields.day),Number(fields.hour),Number(fields.minute));
+  const difference=target-represented;
+  if(difference===0)break;
+  guess+=difference;
+ }
+ if(toDateTimeLocal(new Date(guess).toISOString(),zone)!==value)throw new Error("Waktu lokal tidak valid atau tidak tersedia pada timezone yang dipilih.");
+ return new Date(guess).toISOString();
 };
 
 export function WorkflowCenter(){
@@ -77,7 +93,7 @@ export function WorkflowCenter(){
    interval_seconds:scheduleKind==="interval"?Number(interval):undefined,
    day_of_week:scheduleKind==="weekly"?Number(weekday):undefined,
    day_of_month:scheduleKind==="monthly"?Number(monthday):undefined,
-   next_run_at:scheduleKind==="once"?new Date(onceAt).toISOString():undefined,parameters:params,max_attempts:8};
+   next_run_at:scheduleKind==="once"?localDateTimeToIso(onceAt,timezone):undefined,parameters:params,max_attempts:8};
   if(editingJob){
    await api.updateScheduledJob(editingJob,payload);
    setNotice("Scheduled job diperbarui; riwayat eksekusi tetap dipertahankan.");
@@ -95,7 +111,7 @@ export function WorkflowCenter(){
   setEditingJob(job.id);setJobKey(job.job_key);setJobType(job.job_type);
   setScheduleKind(job.schedule_kind);setTimezone(job.timezone);setLocalTime(job.local_time||"09:00");
   setInterval(String(job.interval_seconds||3600));setWeekday(String(job.day_of_week??1));
-  setMonthday(String(job.day_of_month??1));setOnceAt(toDateTimeLocal(job.next_run_at));
+  setMonthday(String(job.day_of_month??1));setOnceAt(toDateTimeLocal(job.next_run_at,job.timezone));
   setParameters(JSON.stringify(job.parameters||{},null,2));setError(null);setNotice(null);
  };
  const [approvalReason,setApprovalReason]=useState(""),[delegateId,setDelegateId]=useState(""),[deadReason,setDeadReason]=useState("Reviewed by authorized operator");

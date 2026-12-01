@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -64,40 +64,66 @@ async def save_preference(connection: asyncpg.Connection, organization_id: UUID,
 
 
 
+def _localize_schedule_time(local_date: date, local_time, zone) -> datetime:
+    naive=datetime.combine(local_date,local_time)
+    for minute_shift in range(181):
+        wall_time=naive+timedelta(minutes=minute_shift)
+        valid=[]
+        for fold in (0,1):
+            candidate=wall_time.replace(tzinfo=zone,fold=fold)
+            round_trip=candidate.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
+            if round_trip==wall_time and all(candidate.astimezone(UTC)!=item.astimezone(UTC) for item in valid):
+                valid.append(candidate)
+        if valid:
+            return min(valid,key=lambda item:item.astimezone(UTC))
+    raise APIError(422,"schedule_local_time_invalid","The selected local time cannot be resolved in this timezone.")
+
+
 def calculate_scheduled_next_run(payload: dict[str, Any]) -> datetime:
     from calendar import monthrange
-    from zoneinfo import ZoneInfo
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     kind=payload["schedule_kind"]
-    zone=ZoneInfo(payload["timezone"])
+    try:
+        zone=ZoneInfo(payload["timezone"])
+    except (ZoneInfoNotFoundError,ValueError) as exc:
+        raise APIError(422,"schedule_timezone_invalid","A valid IANA timezone is required.") from exc
     now=datetime.now(UTC)
     if kind=="once":
         value=payload.get("next_run_at")
         if value is None or value.tzinfo is None or value.utcoffset() is None or value<=now:
             raise APIError(422,"scheduled_once_time_invalid","One-time schedules require a future timezone-aware next_run_at.")
         return value.astimezone(UTC)
-    local_now=now.astimezone(zone)
-    local_time=payload.get("local_time")
     if kind=="interval":
         return now+timedelta(seconds=int(payload["interval_seconds"]))
-    candidate=local_now.replace(hour=local_time.hour,minute=local_time.minute,second=local_time.second,microsecond=0)
+
+    local_now=now.astimezone(zone)
+    local_time=payload.get("local_time")
+    if local_time is None:
+        raise APIError(422,"schedule_local_time_required","Calendar schedules require a local time.")
     if kind=="daily":
-        if candidate<=local_now: candidate+=timedelta(days=1)
+        candidate_date=local_now.date()
+        candidate=_localize_schedule_time(candidate_date,local_time,zone)
+        if candidate.astimezone(UTC)<=now:
+            candidate=_localize_schedule_time(candidate_date+timedelta(days=1),local_time,zone)
     elif kind=="weekly":
         target=int(payload["day_of_week"])
         current=(local_now.weekday()+1)%7
-        candidate+=timedelta(days=(target-current)%7)
-        if candidate<=local_now: candidate+=timedelta(days=7)
+        candidate_date=local_now.date()+timedelta(days=(target-current)%7)
+        candidate=_localize_schedule_time(candidate_date,local_time,zone)
+        if candidate.astimezone(UTC)<=now:
+            candidate=_localize_schedule_time(candidate_date+timedelta(days=7),local_time,zone)
     elif kind=="monthly":
         target=int(payload["day_of_month"])
-        candidate=candidate.replace(day=min(target,monthrange(candidate.year,candidate.month)[1]))
-        if candidate<=local_now:
-            year=candidate.year+(1 if candidate.month==12 else 0)
-            month=1 if candidate.month==12 else candidate.month+1
-            candidate=candidate.replace(year=year,month=month,day=min(target,monthrange(year,month)[1]))
+        candidate_date=date(local_now.year,local_now.month,min(target,monthrange(local_now.year,local_now.month)[1]))
+        candidate=_localize_schedule_time(candidate_date,local_time,zone)
+        if candidate.astimezone(UTC)<=now:
+            year=local_now.year+(1 if local_now.month==12 else 0)
+            month=1 if local_now.month==12 else local_now.month+1
+            candidate_date=date(year,month,min(target,monthrange(year,month)[1]))
+            candidate=_localize_schedule_time(candidate_date,local_time,zone)
     else:
         raise APIError(422,"schedule_kind_invalid","Unsupported schedule kind.")
     return candidate.astimezone(UTC)
-
 
 async def get_workflow_definition(connection: asyncpg.Connection, organization_id: UUID,
     workflow_id: UUID) -> dict[str, Any]:
