@@ -165,12 +165,23 @@ async def execute_registered_action(
     actor_user_id: UUID,
     action_key: str,
     raw_input: dict[str, Any],
+    expected_version: int = 1,
 ) -> dict[str, Any]:
     spec = ACTION_REGISTRY.get(action_key)
     if spec is None:
         raise APIError(422, "workflow_action_not_registered", "The requested action is not registered.")
+    from jsonschema import Draft202012Validator
+    registry = await connection.fetchrow(
+        """select version,required_permission,input_schema,output_schema,enabled
+           from public.workflow_action_registry where action_key=$1""",action_key)
+    if registry is None or not registry["enabled"] or registry["version"] != expected_version:
+        raise APIError(409,"workflow_action_version_unavailable","The workflow action version is no longer enabled.")
+    if registry["required_permission"] != spec.permission:
+        raise APIError(500,"workflow_action_permission_contract_mismatch","The action permission registry is inconsistent.")
     try:
         payload = spec.input_model.model_validate(raw_input)
+        input_errors=list(Draft202012Validator(registry["input_schema"]).iter_errors(raw_input))
+        if input_errors: raise ValueError(input_errors[0].message)
     except Exception as exc:
         raise APIError(422, "workflow_action_input_invalid", "The action input does not match its registered schema.") from exc
 
@@ -194,4 +205,8 @@ async def execute_registered_action(
         organization_name=membership["organization_name"],
     )
     result = await spec.handler(connection, organization_id, actor_user_id, payload, tenant)
-    return json.loads(json.dumps(result, default=str))
+    output=json.loads(json.dumps(result, default=str))
+    output_errors=list(Draft202012Validator(registry["output_schema"]).iter_errors(output))
+    if output_errors:
+        raise APIError(500,"workflow_action_output_invalid","The registered action returned data outside its output schema.")
+    return output
