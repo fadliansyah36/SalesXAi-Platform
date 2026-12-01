@@ -1,9 +1,13 @@
 from pathlib import Path
+import asyncio
+import os
 import unittest
+from unittest.mock import patch
 
 from app.main import app
 from app.security.action_matrix import validate_api_action_matrix
 from app.services.workflow_actions import ACTION_REGISTRY, describe_actions
+from app.services.notification_providers import PROVIDERS, ProviderNotConfigured
 
 
 ROOT=Path(__file__).resolve().parents[3]
@@ -19,6 +23,18 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261130130659_p09_domain_event_outbox_producers.sql",
             "20261130130823_p09_domain_event_trigger_return_safety.sql",
             "20261130131017_p09_explicit_internal_table_deny_policies.sql",
+            "20261201024922_p09_full_workflow_delivery_registry_and_domain_events.sql",
+            "20261201024947_p09_deadletter_resolution_and_replay_lineage.sql",
+            "20261201025248_p09_notification_event_mapping_and_approval_history.sql",
+            "20261201025308_p09_event_mapping_canonical_types.sql",
+            "20261201030013_p09_private_workflow_realtime_broadcast.sql",
+            "20261201030957_p09_domain_event_lifecycle_and_notification_providers.sql",
+            "20261201031208_p09_action_version_execution_snapshots.sql",
+            "20261201031432_p09_smartteam_business_action_registry.sql",
+            "20261201032646_p09_extended_business_event_producers.sql",
+            "20261201033312_p09_fk_indexes_and_rls_initplan.sql",
+            "20261201033528_p09_canonical_event_trigger_dedup.sql",
+            "202612010337xx_p09_gmail_oauth_provider_registry.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
@@ -45,6 +61,20 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         for table in ("orders","smartteam_visits","reward_approval_requests","reward_redemptions","order_approvals"):
             self.assertIn(f"on public.{table}",sql)
         self.assertIn("public.event_outbox",sql)
+
+    def test_phase09_event_producer_deduplication_is_versioned(self):
+        sql=(MIGRATIONS/"20261201033528_p09_canonical_event_trigger_dedup.sql").read_text().lower()
+        self.assertIn("drop trigger if exists p09_domain_event_outbox on public.smartteam_attendance_events",sql)
+        self.assertIn("smartteam.attendance.events",sql)
+        self.assertIn("commerce.order.status.history",sql)
+
+    def test_provider_registry_includes_smtp_gmail_and_web_push(self):
+        self.assertEqual(set(PROVIDERS),{"smtp","gmail_oauth","web_push"})
+
+    def test_gmail_oauth_adapter_requires_deployment_credentials(self):
+        with patch.dict(os.environ,{},clear=True):
+            with self.assertRaises(ProviderNotConfigured):
+                asyncio.run(PROVIDERS["gmail_oauth"].send("user@example.com",{}))
 
     def test_internal_outbox_and_delivery_tables_are_explicitly_denied(self):
         sql=(MIGRATIONS/"20261130131017_p09_explicit_internal_table_deny_policies.sql").read_text().lower()
