@@ -39,6 +39,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
             "20261201033312_p09_fk_indexes_and_rls_initplan.sql",
             "20261201033528_p09_canonical_event_trigger_dedup.sql",
             "20261201033854_p09_gmail_oauth_provider_registry.sql",
+            "20261201034638_p09_event_correlation_context.sql",
         ]
         for filename in expected:
             self.assertTrue((MIGRATIONS/filename).is_file(),filename)
@@ -65,6 +66,11 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         for table in ("orders","smartteam_visits","reward_approval_requests","reward_redemptions","order_approvals"):
             self.assertIn(f"on public.{table}",sql)
         self.assertIn("public.event_outbox",sql)
+
+    def test_phase09_event_producers_stamp_transaction_correlation(self):
+        sql=(MIGRATIONS/"20261201034638_p09_event_correlation_context.sql").read_text().lower()
+        self.assertIn("correlation_id",sql)
+        self.assertIn("txid_current()",sql)
 
     def test_phase09_event_producer_deduplication_is_versioned(self):
         sql=(MIGRATIONS/"20261201033528_p09_canonical_event_trigger_dedup.sql").read_text().lower()
