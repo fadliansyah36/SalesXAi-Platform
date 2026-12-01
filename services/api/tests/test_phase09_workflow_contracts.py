@@ -7,7 +7,7 @@ from unittest.mock import patch
 from app.main import app
 from app.security.action_matrix import validate_api_action_matrix
 from app.services.workflow_actions import ACTION_REGISTRY, describe_actions
-from app.services.notification_providers import PROVIDERS, ProviderNotConfigured
+from app.services.notification_providers import PROVIDERS, ProviderNotConfigured, validate_public_https_endpoint
 
 
 ROOT=Path(__file__).resolve().parents[3]
@@ -70,6 +70,11 @@ class Phase09WorkflowContractTests(unittest.TestCase):
 
     def test_provider_registry_includes_smtp_gmail_and_web_push(self):
         self.assertEqual(set(PROVIDERS),{"smtp","gmail_oauth","web_push"})
+
+    def test_web_push_endpoint_rejects_private_and_non_https_targets(self):
+        for endpoint in ("http://push.example.com/send","https://127.0.0.1/send","https://localhost/send","https://192.168.1.10/send"):
+            with self.subTest(endpoint=endpoint), self.assertRaises(ValueError):
+                validate_public_https_endpoint(endpoint)
 
     def test_gmail_oauth_adapter_requires_deployment_credentials(self):
         with patch.dict(os.environ,{},clear=True):

@@ -757,10 +757,17 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
 async def subscribe_web_push(connection: asyncpg.Connection, organization_id: UUID,
     user_id: UUID, endpoint: str, p256dh: str, auth_secret: str, endpoint_hash: str,
     expiration_time=None, user_agent: str | None = None) -> dict[str, Any]:
-    if not endpoint.startswith("https://") or len(endpoint)>4096:
-        raise APIError(422,"web_push_endpoint_invalid","A valid HTTPS push endpoint is required.")
-    if len(p256dh)>512 or len(auth_secret)>512 or not p256dh or not auth_secret:
+    try:
+        await asyncio.to_thread(validate_public_https_endpoint, endpoint)
+    except (ValueError, OSError):
+        raise APIError(422,"web_push_endpoint_invalid","A public HTTPS push-service endpoint is required.")
+    if hashlib.sha256(endpoint.encode()).hexdigest()!=endpoint_hash:
+        raise APIError(422,"web_push_endpoint_hash_invalid","The subscription endpoint hash is invalid.")
+    if (not re.fullmatch(r"[A-Za-z0-9_-]{20,512}",p256dh)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{8,512}",auth_secret)):
         raise APIError(422,"web_push_keys_invalid","The Web Push subscription keys are invalid.")
+    if expiration_time is not None and expiration_time<=datetime.now(UTC):
+        raise APIError(422,"web_push_subscription_expired","An expired Web Push subscription cannot be saved.")
     member=await connection.fetchval(
         "select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",
         organization_id,user_id)

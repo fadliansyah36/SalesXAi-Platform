@@ -2,14 +2,38 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import ipaddress
 import json
 import os
 import smtplib
+import socket
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
+
+
+def validate_public_https_endpoint(endpoint: str) -> None:
+    parsed = urlsplit(endpoint)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+        raise ValueError("web_push_endpoint_invalid")
+    host = parsed.hostname.lower()
+    if host in {"localhost", "localhost.localdomain"} or host.endswith((".localhost", ".local", ".internal")):
+        raise ValueError("web_push_endpoint_host_invalid")
+    try:
+        port = parsed.port or 443
+    except ValueError as exc:
+        raise ValueError("web_push_endpoint_port_invalid") from exc
+    try:
+        addresses = {ipaddress.ip_address(host)}
+    except ValueError:
+        if "." not in host:
+            raise ValueError("web_push_endpoint_host_invalid")
+        resolved = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        addresses = {ipaddress.ip_address(item[4][0]) for item in resolved}
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("web_push_endpoint_address_not_public")
 
 
 class ProviderNotConfigured(RuntimeError):
@@ -117,6 +141,7 @@ class WebPushProvider(NotificationProvider):
     provider_key = "web_push"
 
     async def send(self, destination: str, payload: dict[str, Any]) -> DeliveryReceipt:
+        await asyncio.to_thread(validate_public_https_endpoint, destination)
         private_key = os.getenv("VAPID_PRIVATE_KEY")
         subject = os.getenv("VAPID_SUBJECT")
         if not private_key or not subject:
