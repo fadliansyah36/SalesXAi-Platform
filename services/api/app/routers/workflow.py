@@ -31,7 +31,7 @@ class WorkflowRunCreate(BaseModel):
 
 class ApprovalDecision(BaseModel):
     decision: Literal["approved","rejected"]
-    note: str = Field(min_length=3,max_length=1000,pattern=r".*\\S.*")
+    note: str = Field(min_length=3,max_length=1000)
 
 
 class ApprovalRevisionRequest(BaseModel):
