@@ -43,7 +43,7 @@ export function WebPushControls(){
   }catch(cause){setError(cause instanceof Error?cause.message:"Web Push unsubscribe gagal.");}
   finally{setBusy(false);}
  };
- if(!auth.hasPermission("notification:manage"))return null;
+ if(!auth.canPerformApiAction("notification.push.config"))return null;
  return <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Web Push</h3><p className="mt-1 text-xs text-[var(--color-text-muted)]">Kelola subscription browser untuk notifikasi di luar aplikasi.</p></div><div className="flex gap-2"><button type="button" disabled={busy||!supported} onClick={()=>void subscribe()} className="rounded-lg bg-[var(--color-brand-600)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy?"Processing…":"Enable"}</button><button type="button" disabled={busy||!supported} onClick={()=>void unsubscribe()} className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-xs font-semibold disabled:opacity-50">Disable</button></div></div>
   {!supported&&<p className="mt-2 text-xs text-amber-700">Browser ini tidak mendukung Web Push.</p>}

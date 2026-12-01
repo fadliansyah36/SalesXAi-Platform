@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, time
-import jwt
 from hashlib import sha256
 from typing import Literal
 from uuid import UUID
@@ -11,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.db import get_connection
 from app.errors import APIError
 from app.security.dependencies import Principal, TenantContext, get_current_principal, require_api_action
+from app.services.authorization import authorization_service
 from app.services import workflow_notifications as service
 
 router=APIRouter(prefix="/organizations",tags=["workflow-notifications"])
@@ -148,25 +148,35 @@ def _assert_tenant(tenant:TenantContext,organization_id:UUID):
 
 @router.post("/{organization_id}/realtime-token")
 async def realtime_token(organization_id:UUID,request:Request,principal:Principal=Depends(get_current_principal),
-    tenant:TenantContext=Depends(require_api_action("workflow.realtime.token")),
+    tenant:TenantContext=Depends(require_api_action("notification.realtime.token")),
     connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     settings=request.app.state.settings
-    secret=settings.supabase_jwt_secret
-    if secret is None or settings.supabase_publishable_key is None:
-        raise APIError(503,"realtime_token_not_configured","SUPABASE_JWT_SECRET and SUPABASE_PUBLISHABLE_KEY must be configured server-side before private Realtime subscriptions can connect.")
+    if settings.supabase_publishable_key is None:
+        raise APIError(503,"realtime_not_configured","SUPABASE_PUBLISHABLE_KEY must be configured server-side before private Realtime subscriptions can connect.")
+    authorization=request.headers.get("authorization","")
+    scheme,separator,access_token=authorization.partition(" ")
+    if not separator or scheme.lower()!="bearer" or not access_token.strip():
+        raise APIError(401,"realtime_session_token_missing","A verified Supabase session token is required.")
     now=int(datetime.now(UTC).timestamp())
-    issuer=settings.supabase_jwt_issuer or str(settings.supabase_url).rstrip("/")+"/auth/v1"
-    token=jwt.encode({"aud":"authenticated","role":"authenticated","sub":str(principal.user_id),
-        "iat":now,"exp":now+300,"iss":issuer,"session_id":str(principal.session_id),
-        "app_metadata":{"provider":"salesx-bff"},"user_metadata":{}},
-        secret.get_secret_value(),algorithm="HS256")
+    try:
+        expires_in=int(principal.claims["exp"])-now
+    except (KeyError,TypeError,ValueError) as exc:
+        raise APIError(401,"realtime_session_expiry_missing","The verified session token has no valid expiry.") from exc
+    if expires_in<=0:
+        raise APIError(401,"realtime_session_expired","The Supabase session token has expired.")
+    topics=[f"tenant:{organization_id}:user:{principal.user_id}:notifications"]
+    workflow_permissions=("workflow:read","approval:read","schedule:read","workflow:dead_letter:read")
+    for permission in workflow_permissions:
+        if await authorization_service.has_tenant_permission(
+            connection,principal.user_id,tenant.membership_id,organization_id,tenant.branch_id,permission
+        ):
+            topics.append(f"tenant:{organization_id}:user:{principal.user_id}:workflow")
+            break
     realtime_url=str(settings.supabase_url).replace("https://","wss://").replace("http://","ws://").rstrip("/")+"/realtime/v1/websocket"
-    return {"access_token":token,"expires_in":300,"publishable_key":settings.supabase_publishable_key.get_secret_value(),
-        "realtime_url":realtime_url,
-        "topics":[f"tenant:{organization_id}:user:{principal.user_id}:notifications",
-                  f"tenant:{organization_id}:user:{principal.user_id}:workflow"]}
-
+    return {"access_token":access_token.strip(),"expires_in":expires_in,
+        "publishable_key":settings.supabase_publishable_key.get_secret_value(),
+        "realtime_url":realtime_url,"topics":topics}
 
 
 

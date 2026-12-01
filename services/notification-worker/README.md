@@ -24,7 +24,7 @@ Provider interfaces live in `services/api/app/services/notification_providers.py
 | `SMTP_STARTTLS`, `SMTP_TIMEOUT_SECONDS` | SMTP transport policy |
 | `VAPID_PUBLIC_KEY` | Browser subscription public key |
 | `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Server-side Web Push signing |
-| `SUPABASE_JWT_SECRET`, `SUPABASE_PUBLISHABLE_KEY` | Short-lived private Realtime token issuance |
+| `SUPABASE_PUBLISHABLE_KEY` | Private Realtime connection configuration; FastAPI returns the already-verified session JWT |
 
 The corresponding typed configuration fields are defined in `services/api/app/config.py`. Actual production credentials and provider activation remain deployment configuration; when a provider is not configured, its delivery remains queued with a safe provider-not-configured status rather than using dummy credentials.
 

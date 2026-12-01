@@ -62,7 +62,7 @@ Allowed resource types: `event`, `workflow_run`, `scheduled_job`. Requests requi
 
 | Method | Path | Required API action |
 |---|---|---|
-| POST | `/realtime-token` | `workflow.realtime.token` |
+| POST | `/realtime-token` | `notification.realtime.token` |
 | GET | `/notifications` | `notification.inbox.read` |
 | POST | `/notifications/read-all` | `notification.inbox.mark_all_read` |
 | PATCH | `/notifications/{notification_id}/read` | `notification.inbox.mark_read` |
@@ -76,7 +76,7 @@ Web Push endpoints must use HTTPS and include the browser `p256dh` and `auth` ke
 
 ## Private Realtime
 
-`POST /realtime-token` issues a short-lived authenticated JWT only when the server-side Supabase JWT signing and publishable-key configuration is present. It returns private user/tenant topics for notification and workflow changes. Realtime Broadcast is delivery-only: clients refresh the authoritative resource from the FastAPI endpoints above. The private channel policy requires both the authenticated user identity and active organization membership. Clients renew tokens, reconnect with bounded backoff and unsubscribe on unmount/context change.
+`POST /realtime-token` returns the already-verified Supabase session JWT only when the server-side Supabase JWT signing and publishable-key configuration is present. It returns private user/tenant topics for notification and workflow changes. Realtime Broadcast is delivery-only: clients refresh the authoritative resource from the FastAPI endpoints above. The private channel policy requires both the authenticated user identity and active organization membership. Clients renew tokens, reconnect with bounded backoff and unsubscribe on unmount/context change.
 
 ## Event envelope and producer coverage
 
