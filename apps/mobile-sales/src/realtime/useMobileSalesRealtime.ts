@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {createWorkflowApi} from "@salesx-ai/api-client";
 import {useMobileSalesAuth} from "../auth/useMobileSalesAuth";
-type AuthState=ReturnType<typeof useMobileSalesAuth>;
+type RealtimeAuth={status:string;apiClient:any;activeOrganizationId:string|null;contextEpoch?:number};
 type Message={event?:string;payload?:Record<string,unknown>;topic?:string};
-export function useMobileSalesRealtime(auth:AuthState,onEvent:(message:Message)=>void){
+export function useMobileSalesRealtime(auth:RealtimeAuth,onEvent:(message:Message)=>void){
  const api=useMemo(()=>auth.apiClient&&auth.activeOrganizationId?createWorkflowApi(auth.apiClient,auth.activeOrganizationId):null,[auth.apiClient,auth.activeOrganizationId]);
  const callback=useRef(onEvent);callback.current=onEvent;
  const [connected,setConnected]=useState(false),[error,setError]=useState<string|null>(null);
