@@ -8,14 +8,14 @@ All endpoints require a valid SalesX-Ai user session, an active organization con
 
 | Method | Path | Required API action |
 |---|---|---|
-| GET | `/workflow-actions` | `workflow.definitions.read` |
+| GET | `/workflow-actions` | `workflow.actions.read` |
 | GET | `/workflows` | `workflow.definitions.read` |
-| GET | `/workflows/{workflow_id}` | `workflow.definitions.read` |
+| GET | `/workflows/{workflow_id}` | `workflow.definitions.detail` |
 | POST | `/workflows` | `workflow.definitions.manage` |
 | PATCH | `/workflows/{workflow_id}` | `workflow.definitions.update` |
 | PATCH | `/workflows/{workflow_id}/status` | `workflow.definitions.status` |
 | GET | `/workflow-runs` | `workflow.runs.read` |
-| GET | `/workflow-runs/{run_id}` | `workflow.runs.read` |
+| GET | `/workflow-runs/{run_id}` | `workflow.runs.detail` |
 | POST | `/workflows/{workflow_id}/runs` | `workflow.runs.create` |
 | POST | `/workflow-runs/{run_id}/cancel` | `workflow.runs.cancel` |
 
@@ -69,8 +69,8 @@ Allowed resource types: `event`, `workflow_run`, `scheduled_job`. Requests requi
 | GET | `/notification-preferences` | `notification.preferences.read` |
 | PUT | `/notification-preferences` | `notification.preferences.manage` |
 | GET | `/push-config` | `notification.push.config` |
-| POST | `/push-subscriptions` | `notification.preferences.manage` |
-| DELETE | `/push-subscriptions` | `notification.preferences.manage` |
+| POST | `/push-subscriptions` | `notification.push.subscribe` |
+| DELETE | `/push-subscriptions` | `notification.push.unsubscribe` |
 
 Web Push endpoints must use HTTPS and include the browser `p256dh` and `auth` keys. Unsubscribe is scoped to the authenticated user and endpoint hash. Notification deliveries are queued by preference and channel; the worker records attempts, provider receipts, retry/failure state and disables expired push subscriptions on provider 404/410 responses.
 

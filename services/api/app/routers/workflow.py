@@ -220,7 +220,7 @@ async def push_config(organization_id:UUID,request:Request,
 
 @router.post("/{organization_id}/push-subscriptions",status_code=201)
 async def push_subscription_create(organization_id:UUID,payload:WebPushSubscriptionWrite,request:Request,
-    principal:Principal=Depends(get_current_principal),tenant:TenantContext=Depends(require_api_action("notification.preferences.manage")),
+    principal:Principal=Depends(get_current_principal),tenant:TenantContext=Depends(require_api_action("notification.push.subscribe")),
     connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     p256dh=payload.keys.get("p256dh"); auth_secret=payload.keys.get("auth")
@@ -233,14 +233,14 @@ async def push_subscription_create(organization_id:UUID,payload:WebPushSubscript
 
 @router.delete("/{organization_id}/push-subscriptions")
 async def push_subscription_delete(organization_id:UUID,payload:WebPushUnsubscribe,
-    principal:Principal=Depends(get_current_principal),tenant:TenantContext=Depends(require_api_action("notification.preferences.manage")),
+    principal:Principal=Depends(get_current_principal),tenant:TenantContext=Depends(require_api_action("notification.push.unsubscribe")),
     connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     return await service.unsubscribe_web_push(connection,organization_id,principal.user_id,payload.endpoint_hash)
 
 
 @router.get("/{organization_id}/workflow-actions")
-async def workflow_actions_list(organization_id:UUID,tenant:TenantContext=Depends(require_api_action("workflow.definitions.read")),
+async def workflow_actions_list(organization_id:UUID,tenant:TenantContext=Depends(require_api_action("workflow.actions.read")),
     connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     return await service.list_workflow_action_registry(connection)
@@ -255,7 +255,7 @@ async def workflows_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100),
 
 @router.get("/{organization_id}/workflows/{workflow_id}")
 async def workflow_detail(organization_id:UUID,workflow_id:UUID,
-    tenant:TenantContext=Depends(require_api_action("workflow.definitions.read")),connection:asyncpg.Connection=Depends(get_connection)):
+    tenant:TenantContext=Depends(require_api_action("workflow.definitions.detail")),connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     return await service.get_workflow_definition(connection,organization_id,workflow_id)
 
@@ -292,7 +292,7 @@ async def workflow_runs_list(organization_id:UUID,limit:int=Query(50,ge=1,le=100
 
 @router.get("/{organization_id}/workflow-runs/{run_id}")
 async def workflow_run_detail(organization_id:UUID,run_id:UUID,principal:Principal=Depends(get_current_principal),
-    tenant:TenantContext=Depends(require_api_action("workflow.runs.read")),connection:asyncpg.Connection=Depends(get_connection)):
+    tenant:TenantContext=Depends(require_api_action("workflow.runs.detail")),connection:asyncpg.Connection=Depends(get_connection)):
     _assert_tenant(tenant,organization_id)
     return await service.get_workflow_run(connection,organization_id,principal.user_id,run_id)
 
