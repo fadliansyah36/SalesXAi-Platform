@@ -821,8 +821,9 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
                 result_id=resource_id
         elif resource_type=="workflow_run":
             row=await connection.fetchrow(
-                """select id,status from public.workflow_runs where id=$1 and organization_id=$2
-                   and status='dead_lettered' and resolved_at is null for update""",resource_id,organization_id)
+                """select id,status,attempt_count,max_attempts,last_error_code,last_error_message
+                   from public.workflow_runs where id=$1 and organization_id=$2
+                     and status='dead_lettered' and resolved_at is null for update""",resource_id,organization_id)
             if row is None: raise APIError(404,"dead_letter_not_found","The workflow dead letter is not available.")
             failed_steps=await connection.fetch(
                 """select step_key,attempt_count,max_attempts,last_error_code,last_error_message
@@ -847,7 +848,8 @@ async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UU
             result_id=resource_id
         elif resource_type=="scheduled_job":
             row=await connection.fetchrow(
-                """select e.id,e.scheduled_job_id,j.id as job_id from public.scheduled_job_executions e
+                """select e.id,e.scheduled_job_id,j.id as job_id,e.error_code,e.error_message,
+                      e.attempt_count,e.started_at from public.scheduled_job_executions e
                    join public.scheduled_jobs j on j.id=e.scheduled_job_id
                    where e.id=$1 and e.organization_id=$2 and e.status='dead_lettered'
                      and e.resolved_at is null for update of e,j""",resource_id,organization_id)
