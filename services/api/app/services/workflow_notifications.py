@@ -318,8 +318,10 @@ async def create_scheduled_job(connection:asyncpg.Connection,organization_id:UUI
 
 async def set_scheduled_job_enabled(connection:asyncpg.Connection,organization_id:UUID,job_id:UUID,enabled:bool,user_id:UUID|None=None)->dict[str,Any]:
     row=await connection.fetchrow(
-        """update public.scheduled_jobs set enabled=$3,lease_owner=null,lease_expires_at=null,updated_at=now()
-           where id=$1 and organization_id=$2 and archived_at is null returning id,enabled,updated_at""",job_id,organization_id,enabled)
+        """update public.scheduled_jobs set enabled=$3,lease_owner=null,lease_expires_at=null,
+             retry_at=null,attempt_count=case when $3 then 0 else attempt_count end,
+             updated_by=$4,updated_at=now()
+           where id=$1 and organization_id=$2 and archived_at is null returning id,enabled,updated_at""",job_id,organization_id,enabled,user_id)
     if row is None: raise APIError(404,"scheduled_job_not_found","Scheduled job was not found.")
     return dict(row)
 
@@ -494,8 +496,8 @@ async def archive_scheduled_job(connection: asyncpg.Connection, organization_id:
 async def run_scheduled_job_now(connection: asyncpg.Connection, organization_id: UUID,
     job_id: UUID, user_id: UUID) -> dict[str, Any]:
     row=await connection.fetchrow(
-        """update public.scheduled_jobs set enabled=true,next_run_at=now(),retry_at=null,
-             manual_run_requested_at=now(),updated_by=$3,updated_at=now()
+        """update public.scheduled_jobs set enabled=true,next_run_at=coalesce(manual_run_requested_at,now()),retry_at=null,
+             manual_run_requested_at=coalesce(manual_run_requested_at,now()),updated_by=$3,updated_at=now()
            where id=$1 and organization_id=$2 and archived_at is null returning id,next_run_at,enabled""",
         job_id,organization_id,user_id)
     if row is None:
