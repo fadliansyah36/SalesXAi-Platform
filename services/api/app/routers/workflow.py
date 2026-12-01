@@ -153,15 +153,17 @@ async def realtime_token(organization_id:UUID,request:Request,principal:Principa
     _assert_tenant(tenant,organization_id)
     settings=request.app.state.settings
     secret=settings.supabase_jwt_secret
-    if secret is None:
-        raise APIError(503,"realtime_token_not_configured","SUPABASE_JWT_SECRET must be configured server-side before private Realtime subscriptions can connect.")
+    if secret is None or settings.supabase_publishable_key is None:
+        raise APIError(503,"realtime_token_not_configured","SUPABASE_JWT_SECRET and SUPABASE_PUBLISHABLE_KEY must be configured server-side before private Realtime subscriptions can connect.")
     now=int(datetime.now(timezone.utc).timestamp())
     issuer=settings.supabase_jwt_issuer or str(settings.supabase_url).rstrip("/")+"/auth/v1"
     token=jwt.encode({"aud":"authenticated","role":"authenticated","sub":str(principal.user_id),
         "iat":now,"exp":now+300,"iss":issuer,"session_id":str(principal.session_id),
         "app_metadata":{"provider":"salesx-bff"},"user_metadata":{}},
         secret.get_secret_value(),algorithm="HS256")
-    return {"access_token":token,"expires_in":300,
+    realtime_url=str(settings.supabase_url).replace("https://","wss://").replace("http://","ws://").rstrip("/")+"/realtime/v1/websocket"
+    return {"access_token":token,"expires_in":300,"publishable_key":settings.supabase_publishable_key.get_secret_value(),
+        "realtime_url":realtime_url,
         "topics":[f"tenant:{organization_id}:user:{principal.user_id}:notifications",
                   f"tenant:{organization_id}:user:{principal.user_id}:workflow"]}
 
