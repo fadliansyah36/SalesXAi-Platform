@@ -7,9 +7,10 @@ from uuid import UUID
 
 import asyncpg
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.requests import Request
 
 from app.errors import APIError
-from app.security.dependencies import TenantContext
+from app.security.dependencies import Principal, TenantContext
 from app.services.authorization import authorization_service
 from app.services import workflow_notifications
 from app.services.smart_order import smart_order_service
@@ -18,6 +19,8 @@ from app.repositories.smart_reward import SmartRewardRepository
 from app.services.smart_reward import smart_reward_service
 from app.services.smart_reward_approval import smart_reward_approval_service
 from app.schemas.smart_reward import RewardRedemptionDecision, RewardApprovalDecision
+from app.services.smart_team import smart_team_service
+from app.schemas.smart_team import VisitAssign, VisitCancel
 
 
 class StrictInput(BaseModel):
@@ -119,6 +122,35 @@ async def _redemption_decide(connection, organization_id, actor_user_id, payload
     )
 
 
+
+def _worker_request_and_principal(actor_user_id: UUID):
+    scope={"type":"http","asgi":{"version":"3.0"},"http_version":"1.1","method":"POST",
+        "scheme":"https","path":"/internal/workflow-action","raw_path":b"/internal/workflow-action",
+        "query_string":b"","headers":[(b"user-agent",b"SalesXAi durable workflow worker")],
+        "client":("127.0.0.1",0),"server":("salesx-internal",443)}
+    request=Request(scope)
+    request.state.correlation_id=None
+    principal=Principal(user_id=actor_user_id,email=None,display_name=None,
+        session_id=UUID(int=0),claims={"source":"workflow_worker"})
+    return request,principal
+
+
+async def _smartteam_visit_assign(connection,organization_id,actor_user_id,payload,tenant):
+    request,principal=_worker_request_and_principal(actor_user_id)
+    smart_team_service._tenant(organization_id,tenant)
+    result=await smart_team_service.assign_visit(connection,request,organization_id,tenant,principal,
+        payload.visit_id,payload.sales_profile_id,payload.idempotency_key)
+    return dict(result)
+
+
+async def _smartteam_visit_cancel(connection,organization_id,actor_user_id,payload,tenant):
+    request,principal=_worker_request_and_principal(actor_user_id)
+    smart_team_service._tenant(organization_id,tenant)
+    result=await smart_team_service.cancel_visit(connection,request,organization_id,tenant,principal,
+        payload.visit_id,payload.reason)
+    return dict(result)
+
+
 async def _reward_approval_decide(connection, organization_id, actor_user_id, payload, tenant):
     smart_reward_service._tenant(organization_id,tenant)
     repository = SmartRewardRepository(connection)
@@ -134,6 +166,10 @@ ACTION_REGISTRY: dict[str, ActionSpec] = {
     spec.key: spec for spec in (
         ActionSpec("notification.create", "notification:manage", NotificationCreateInput,
                    "Create a recipient-scoped notification.", _notification_create),
+        ActionSpec("smartteam.visit.assign", "smartteam:visit:manage", SmartTeamVisitAssignInput,
+                   "Assign a SmartTeam visit through its application service.", _smartteam_visit_assign),
+        ActionSpec("smartteam.visit.cancel", "smartteam:visit:manage", SmartTeamVisitCancelInput,
+                   "Cancel a SmartTeam visit through its application service.", _smartteam_visit_cancel),
         ActionSpec("smartorder.order.submit", "commerce:order:create", OrderIdInput,
                    "Submit an order through SmartOrder.", _order_submit),
         ActionSpec("smartorder.order.cancel", "commerce:order:cancel", OrderCancelInput,
