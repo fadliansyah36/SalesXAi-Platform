@@ -239,6 +239,7 @@ async def create_workflow_definition(connection:asyncpg.Connection,organization_
                 raise APIError(422,"workflow_action_not_registered","The selected action is not enabled in the server registry.")
             errors=list(Draft202012Validator(registry["input_schema"]).iter_errors(step.get("input",{})))
             if errors: raise APIError(422,"workflow_action_input_invalid",errors[0].message[:300])
+            step["action_version"]=registry["version"]
         if step["type"]=="delay":
             seconds=step.get("delay_seconds",0)
             if not isinstance(seconds,int) or not 0<=seconds<=2592000:
@@ -418,7 +419,7 @@ async def update_workflow_definition(connection: asyncpg.Connection, organizatio
         seen.add(step["key"])
         if step["type"]=="action":
             action=step.get("action")
-            registry=await connection.fetchrow("select input_schema,enabled from public.workflow_action_registry where action_key=$1",action)
+            registry=await connection.fetchrow("select version,input_schema,enabled from public.workflow_action_registry where action_key=$1",action)
             if registry is None or not registry["enabled"]:
                 raise APIError(422,"workflow_action_not_registered","The selected action is not enabled in the server registry.")
             from jsonschema import Draft202012Validator
