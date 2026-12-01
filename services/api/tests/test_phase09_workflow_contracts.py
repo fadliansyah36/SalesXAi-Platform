@@ -164,6 +164,21 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         self.assertEqual({item["action_key"] for item in descriptors},expected)
         self.assertTrue(all(item["input_schema"]["type"]=="object" for item in descriptors))
 
+    def test_dead_letter_history_is_tenant_scoped_and_redacted(self):
+        router=(ROOT/"services"/"api"/"app"/"routers"/"workflow.py").read_text()
+        service=(ROOT/"services"/"api"/"app"/"services"/"workflow_notifications.py").read_text()
+        self.assertIn('dead-letters/{resource_type}/{resource_id}/history',router)
+        self.assertIn('_assert_tenant(tenant,organization_id)',router)
+        self.assertIn('get_dead_letter_history',router)
+        self.assertIn('dead_letter_action_history',service)
+        self.assertIn('_safe_dead_letter_value',service)
+
+    def test_dead_letter_replay_preserves_original_failure_evidence(self):
+        source=(ROOT/"services"/"api"/"app"/"services"/"workflow_notifications.py").read_text()
+        self.assertIn('"failure_snapshot"',source)
+        self.assertIn('"failed_steps"',source)
+        self.assertIn('json.dumps({"result_id":str(result_id),**action_metadata}',source)
+
     def test_workflow_worker_uses_idempotent_registered_actions(self):
         source=(ROOT/"services"/"api"/"app"/"services"/"workflow_worker.py").read_text()
         self.assertIn("execute_registered_action",source)
