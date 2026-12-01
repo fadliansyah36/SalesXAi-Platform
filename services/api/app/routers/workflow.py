@@ -31,7 +31,7 @@ class WorkflowRunCreate(BaseModel):
 
 class ApprovalDecision(BaseModel):
     decision: Literal["approved","rejected"]
-    note: str | None = Field(default=None,max_length=1000)
+    note: str = Field(min_length=3,max_length=1000,pattern=r".*\\S.*")
 
 
 class ApprovalRevisionRequest(BaseModel):
