@@ -28,7 +28,7 @@ const toDateTimeLocal=(value:string|null|undefined,zone:string)=>{
  return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`;
 };
 const localDateTimeToIso=(value:string,zone:string)=>{
- const match=/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(value);
+ const match=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
  if(!match)throw new Error("Waktu jadwal tidak valid.");
  const target=Date.UTC(Number(match[1]),Number(match[2])-1,Number(match[3]),Number(match[4]),Number(match[5]));
  let guess=target;
