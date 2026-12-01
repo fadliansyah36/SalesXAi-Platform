@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from app.main import app
+from app.errors import APIError
 from app.security.action_matrix import validate_api_action_matrix
 from app.services.workflow_actions import ACTION_REGISTRY, describe_actions
 from app.services.notification_providers import PROVIDERS, ProviderNotConfigured, validate_public_https_endpoint
@@ -82,7 +83,7 @@ class Phase09WorkflowContractTests(unittest.TestCase):
         self.assertEqual(next_run.astimezone(ZoneInfo("Asia/Jakarta")).hour,9)
 
     def test_scheduled_job_rejects_invalid_iana_timezone(self):
-        with self.assertRaises(Exception) as caught:
+        with self.assertRaises(APIError) as caught:
             calculate_scheduled_next_run({
                 "schedule_kind":"daily","timezone":"Mars/Phobos","local_time":time(9,0),
             })
