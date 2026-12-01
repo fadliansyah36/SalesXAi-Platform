@@ -52,3 +52,4 @@ create trigger p09_reward_points_ledger_outbox after insert on public.reward_poi
 for each row execute function private.write_phase09_domain_event('smartreward.points.ledger');
 
 commit;
+

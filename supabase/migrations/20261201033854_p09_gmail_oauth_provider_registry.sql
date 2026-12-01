@@ -11,3 +11,4 @@ on conflict(provider_key) do update set
   secret_env_names=excluded.secret_env_names,
   updated_at=now();
 commit;
+
