@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {createWorkflowApi} from "@salesx-ai/api-client";
 import {useSalesXAuth} from "@/components/providers/AppProviders";
+import {useSalesXRealtime} from "@/components/realtime/useSalesXRealtime";
 import type {ApprovalRecord,DeadLetterRecord,ScheduledJobSummary,WorkflowActionDescriptor,WorkflowDefinitionSummary,WorkflowRunSummary,WorkflowRunDetail,ApprovalDetail} from "@salesx-ai/api-contracts";
 
 type Tab="workflows"|"runs"|"schedules"|"approvals"|"deadletters";
@@ -45,6 +46,7 @@ export function WorkflowCenter(){
   }catch(e){setError(e instanceof Error?e.message:"Gagal memuat workflow data.");}
   finally{setLoading(false);}
  },[api,auth.status,auth.activeOrganizationId,auth.canPerformApiAction]);
+ const realtime=useSalesXRealtime(()=>{void refresh();});
  useEffect(()=>{void refresh()},[refresh]);
  useEffect(()=>{if(!api)return;const t=window.setInterval(()=>void refresh(),20000);return()=>window.clearInterval(t)},[api,refresh]);
  const runAction=async(fn:()=>Promise<unknown>,message:string)=>{setSaving(true);try{await fn();setNotice(message);setError(null);await refresh()}catch(e){setError(e instanceof Error?e.message:"Operasi gagal.")}finally{setSaving(false)}};
@@ -68,7 +70,7 @@ export function WorkflowCenter(){
  if(!auth.activeOrganizationId)return <div className="p-8 text-sm">Pilih organisasi aktif terlebih dahulu.</div>;
 
  return <main className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
-  <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-brand-600)]">Operations</p><h1 className="mt-1 text-2xl font-bold">Workflow & Automation</h1><p className="mt-1 text-sm text-[var(--color-text-muted)]">Kelola workflow, jadwal, approval, dan eksekusi worker pada organisasi aktif.</p></div><button className={btn} onClick={()=>void refresh()} disabled={loading}>{loading?"Memuat…":"Refresh"}</button></header>
+  <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-brand-600)]">Operations</p><h1 className="mt-1 text-2xl font-bold">Workflow & Automation</h1><p className="mt-1 text-sm text-[var(--color-text-muted)]">Kelola workflow, jadwal, approval, dan eksekusi worker pada organisasi aktif.</p></div><div className="flex items-center gap-2"><span className="text-xs text-[var(--color-text-muted)]">{realtime.connected?"Realtime connected":"Realtime reconnecting / polling"}</span><button className={btn} onClick={()=>void refresh()} disabled={loading}>{loading?"Memuat…":"Refresh"}</button></div></header>
   {error&&<div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
   {notice&&<div role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3 text-sm">{notice}</div>}
   <nav className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3">{visibleTabs.map(x=><button key={x.id} className={tab===x.id?primary:btn} onClick={()=>setTab(x.id)}>{x.label}</button>)}</nav>
