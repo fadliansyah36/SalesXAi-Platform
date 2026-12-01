@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 import asyncpg
 
+from app.config import get_settings
 from app.errors import APIError
+from app.services.notification_providers import validate_public_https_endpoint
 
 
 async def list_notifications(connection: asyncpg.Connection, organization_id: UUID, user_id: UUID, limit: int, unread_only: bool) -> list[dict[str, Any]]:
@@ -69,7 +74,7 @@ def calculate_scheduled_next_run(payload: dict[str, Any]) -> datetime:
         value=payload.get("next_run_at")
         if value is None or value.tzinfo is None or value.utcoffset() is None or value<=now:
             raise APIError(422,"scheduled_once_time_invalid","One-time schedules require a future timezone-aware next_run_at.")
-        return value.astimezone(timezone.utc)
+        return value.astimezone(UTC)
     local_now=now.astimezone(zone)
     local_time=payload.get("local_time")
     if kind=="interval":
@@ -766,7 +771,7 @@ async def subscribe_web_push(connection: asyncpg.Connection, organization_id: UU
     if (not re.fullmatch(r"[A-Za-z0-9_-]{20,512}",p256dh)
         or not re.fullmatch(r"[A-Za-z0-9_-]{8,512}",auth_secret)):
         raise APIError(422,"web_push_keys_invalid","The Web Push subscription keys are invalid.")
-    if expiration_time is not None and expiration_time<=datetime.now(UTC):
+    if expiration_time is not None and (expiration_time.tzinfo is None or expiration_time<=datetime.now(UTC)):
         raise APIError(422,"web_push_subscription_expired","An expired Web Push subscription cannot be saved.")
     member=await connection.fetchval(
         "select exists(select 1 from public.organization_memberships where organization_id=$1 and user_id=$2 and status='active')",
