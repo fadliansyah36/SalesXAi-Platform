@@ -1132,6 +1132,7 @@ API_ACTION_MATRIX: tuple[ApiActionContract, ...] = (
     ApiActionContract("workflow.dead_letters.resolve","POST","/api/v1/organizations/{organization_id}/dead-letters/{resource_type}/{resource_id}/resolve","workflow","dead_letter_resolve","workflow_dead_letter","tenant_permission:workflow:dead_letter:resolve","workflow:dead_letter:resolve","tenant","tenant_permission_idempotency_and_audit"),
 
     ApiActionContract("workflow.realtime.token","POST","/api/v1/organizations/{organization_id}/realtime-token","workflow","realtime_token","realtime_session","tenant_permission:workflow:read","workflow:read","tenant","server_signed_short_lived_user_token_and_membership"),
+    ApiActionContract("notification.push.config","GET","/api/v1/organizations/{organization_id}/push-config","notifications","push_config_read","web_push_config","tenant_permission:notification:manage","notification:manage","tenant","tenant_membership_and_public_key_only"),
 )
 
 
