@@ -703,6 +703,92 @@ async def list_dead_letters(connection: asyncpg.Connection, organization_id: UUI
     return result
 
 
+async def get_dead_letter_history(
+    connection: asyncpg.Connection, organization_id: UUID, resource_type: str, resource_id: UUID, limit: int = 50
+) -> dict[str, Any]:
+    resource: dict[str, Any] | None = None
+    steps: list[dict[str, Any]] = []
+    executions: list[dict[str, Any]] = []
+
+    if resource_type == "event":
+        row = await connection.fetchrow(
+            """select id,event_type,schema_version,aggregate_type,aggregate_id,actor_user_id,
+                      correlation_id,idempotency_key,payload,attempts,max_attempts,available_at,
+                      occurred_at,dead_lettered_at,last_error_code,last_error_message,resolved_at
+               from public.event_outbox
+               where id=$1 and organization_id=$2 and dead_lettered_at is not null""",
+            resource_id, organization_id,
+        )
+        if row is None:
+            raise APIError(404, "dead_letter_not_found", "The event dead letter is not available.")
+        resource = dict(row)
+        executions = [resource]
+    elif resource_type == "workflow_run":
+        row = await connection.fetchrow(
+            """select id,definition_id,definition_version,status,current_step_key,attempt_count,max_attempts,
+                      correlation_id,input,last_error_code,last_error_message,created_at,started_at,
+                      completed_at,dead_lettered_at,resolved_at
+               from public.workflow_runs
+               where id=$1 and organization_id=$2 and dead_lettered_at is not null""",
+            resource_id, organization_id,
+        )
+        if row is None:
+            raise APIError(404, "dead_letter_not_found", "The workflow dead letter is not available.")
+        resource = dict(row)
+        rows = await connection.fetch(
+            """select id,step_key,step_order,step_type,status,attempt_count,max_attempts,input,output,
+                      last_error_code,last_error_message,started_at,completed_at,updated_at
+               from public.workflow_steps where run_id=$1 and organization_id=$2
+               order by step_order limit $3""",
+            resource_id, organization_id, limit,
+        )
+        steps = [dict(item) for item in rows]
+    elif resource_type == "scheduled_job":
+        row = await connection.fetchrow(
+            """select e.id,e.scheduled_job_id,e.idempotency_key,e.status,e.attempt_count,e.worker_id,
+                      e.started_at,e.completed_at,e.error_code,e.error_message,e.error_details,e.resolved_at,
+                      j.job_key,j.job_type,j.schedule_kind,j.timezone,j.next_run_at,j.enabled
+               from public.scheduled_job_executions e
+               join public.scheduled_jobs j on j.id=e.scheduled_job_id
+               where e.id=$1 and e.organization_id=$2 and e.status='dead_lettered'""",
+            resource_id, organization_id,
+        )
+        if row is None:
+            raise APIError(404, "dead_letter_not_found", "The scheduled job dead letter is not available.")
+        resource = dict(row)
+        rows = await connection.fetch(
+            """select id,idempotency_key,status,attempt_count,worker_id,started_at,completed_at,
+                      error_code,error_message,error_details,resolved_at
+               from public.scheduled_job_executions
+               where scheduled_job_id=$1 and organization_id=$2
+               order by started_at desc limit $3""",
+            row["scheduled_job_id"], organization_id, limit,
+        )
+        executions = [dict(item) for item in rows]
+    else:
+        raise APIError(422, "dead_letter_type_invalid", "Unsupported dead-letter resource type.")
+
+    actions = await connection.fetch(
+        """select id,action,actor_user_id,reason,correlation_id,idempotency_key,metadata,created_at
+           from public.dead_letter_action_history
+           where organization_id=$1 and resource_type=$2 and resource_id=$3
+           order by created_at desc limit $4""",
+        organization_id, resource_type, resource_id, limit,
+    )
+    resource = _safe_dead_letter_value(resource or {})
+    steps = _safe_dead_letter_value(steps)
+    executions = _safe_dead_letter_value(executions)
+    action_items = _safe_dead_letter_value([dict(item) for item in actions])
+    return {
+        "resource_type": resource_type,
+        "resource_id": str(resource_id),
+        "resource": resource,
+        "steps": steps,
+        "executions": executions,
+        "actions": action_items,
+    }
+
+
 async def act_on_dead_letter(connection: asyncpg.Connection, organization_id: UUID,
     actor_user_id: UUID, resource_type: str, resource_id: UUID, action: str,
     reason: str, idempotency_key: str, correlation_id: str | None = None) -> dict[str, Any]:
